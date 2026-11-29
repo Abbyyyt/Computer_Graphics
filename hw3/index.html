@@ -3,32 +3,57 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Birthday Cakes · HW3</title>
+  <meta name="theme-color" content="#f5f1e8">
+  <meta name="description" content="Two animated birthday cakes made with ray tracing and quadric surfaces.">
+  <title>Birthday Cakes — Yutong Liu</title>
   <style>
+    :root { font-family: Arial, Helvetica, sans-serif; color: #20211d; background: #f5f1e8; }
     * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 80% 0%, #442840, transparent 33rem), #110e18; color: #fff4ef; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
-    main { width: min(920px, calc(100% - 36px)); margin: auto; padding: 56px 0; }
-    .back { color: #ffc9bc; text-decoration: none; font-size: .9rem; }
-    h1 { margin: 70px 0 8px; font-size: clamp(2.8rem, 8vw, 5.3rem); letter-spacing: -.06em; line-height: 1; }
-    p { color: #d9c2d4; line-height: 1.6; }
-    .grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 18px; margin-top: 34px; }
-    .card { display: flex; min-height: 230px; flex-direction: column; justify-content: space-between; border: 1px solid #765468; border-radius: 20px; padding: 28px; color: inherit; text-decoration: none; background: linear-gradient(145deg, #3a253a, #201c2c); transition: transform .2s, border-color .2s; }
-    .card:hover { transform: translateY(-4px); border-color: #ffc5bd; }
-    .card span { color: #ffbcae; font-size: .8rem; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; }
-    h2 { margin: 10px 0; font-size: 1.7rem; letter-spacing: -.03em; }
-    .card p { margin: 0; }
-    @media (max-width: 620px) { .grid { grid-template-columns: 1fr; } h1 { margin-top: 48px; } }
+    body { margin: 0; }
+    a { color: inherit; }
+    a:focus-visible { outline: 3px solid #ec572b; outline-offset: 5px; }
+    .page { width: min(1360px, calc(100% - 72px)); margin: auto; }
+    .topline { display: flex; justify-content: space-between; gap: 16px; align-items: center; padding: 22px 0; border-bottom: 2px solid #20211d; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .topline a { text-decoration: none; border-bottom: 1px solid currentColor; padding-bottom: 3px; }
+    .topline a:hover { color: #e45b38; }
+    .hero { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 36px; padding: clamp(65px, 8vw, 120px) 0 60px; }
+    h1 { position: relative; z-index: 1; margin: 0; font: 400 clamp(72px, 11.5vw, 160px)/.85 Georgia, 'Times New Roman', serif; letter-spacing: -.09em; }
+    h1 em { font-weight: 400; }
+    .intro { max-width: 330px; margin: 0 5% 8px 0; font: 22px/1.28 Georgia, 'Times New Roman', serif; }
+    .spark { position: absolute; top: 30px; right: 18%; width: 108px; transform: rotate(18deg); }
+    .cakes { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 24px; border-top: 2px solid #20211d; padding-top: 24px; }
+    .cake { min-width: 0; text-decoration: none; }
+    .stage { position: relative; aspect-ratio: 1; overflow: hidden; background: #000; }
+    .stage iframe { display: block; width: 100%; height: 100%; border: 0; pointer-events: none; }
+    .caption { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; border-top: 2px solid #20211d; margin-top: 12px; padding-top: 12px; }
+    h2 { margin: 0; font: 400 clamp(26px, 3vw, 42px)/1.05 Georgia, 'Times New Roman', serif; letter-spacing: -.05em; }
+    .open { flex: none; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; border-bottom: 1px solid currentColor; padding-bottom: 4px; }
+    .cake:hover .open, .cake:focus-visible .open { color: #e45b38; }
+    footer { display: flex; justify-content: space-between; gap: 20px; border-top: 2px solid #20211d; margin-top: 100px; padding: 26px 0 44px; font-size: 13px; }
+    footer a { text-underline-offset: 3px; }
+    @media (max-width: 900px) { .intro { max-width: 260px; font-size: 19px; margin-right: 0; } .spark { right: 8%; } .caption { display: block; } .open { display: inline-block; margin-top: 10px; } }
+    @media (max-width: 700px) { .page { width: calc(100% - 28px); } .topline { font-size: 11px; } .hero { display: block; padding: 78px 0 36px; } h1 { font-size: clamp(66px, 15vw, 98px); } .intro { max-width: 380px; margin: 30px 0 0; font-size: 20px; } .spark { top: 18px; right: 5%; width: 75px; } .cakes { grid-template-columns: 1fr; gap: 38px; } footer { margin-top: 60px; } }
   </style>
 </head>
 <body>
-  <main>
-    <a class="back" href="../">← Back to Computer Graphics</a>
-    <h1>Birthday Cakes</h1>
-    <p>Two animated scenes built with ray tracing of quadric surfaces.</p>
-    <div class="grid">
-      <a class="card" href="./hw3.html"><span>HW 03 · Scene 01</span><div><h2>Regular Birthday Cake</h2><p>Layered cake, candles, flame, and strawberries.</p></div></a>
-      <a class="card" href="./hw3_2.html"><span>HW 03 · Scene 02</span><div><h2>Jellycat Birthday Cake</h2><p>A second cake form with a cutaway section.</p></div></a>
-    </div>
-  </main>
+  <div class="page">
+    <nav class="topline" aria-label="Navigation"><a href="../">Back to Computer Graphics</a><span>HW 03 · Fall 2025</span></nav>
+    <header class="hero">
+      <svg class="spark" viewBox="0 0 160 160" aria-hidden="true"><path d="M79 5 89 61 143 30 103 76 154 101 96 94 82 154 69 97 16 132 55 83 4 56 63 67Z" fill="#fa6136"/><circle cx="81" cy="80" r="11" fill="#f5f1e8"/></svg>
+      <h1>Birthday<br><em>Cakes.</em></h1>
+      <p class="intro">Two cakes shaped with ray traced quadric surfaces and lit with Phong shading.</p>
+    </header>
+    <main class="cakes">
+      <a class="cake" href="./hw3.html" target="_blank" rel="noopener" aria-label="Open Regular Birthday Cake">
+        <div class="stage"><iframe src="./hw3.html" title="Animated preview of Regular Birthday Cake" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+        <div class="caption"><h2>Regular Birthday Cake</h2><span class="open">View cake</span></div>
+      </a>
+      <a class="cake" href="./hw3_2.html" target="_blank" rel="noopener" aria-label="Open Jellycat Birthday Cake">
+        <div class="stage"><iframe src="./hw3_2.html" title="Animated preview of Jellycat Birthday Cake" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+        <div class="caption"><h2>Jellycat Birthday Cake</h2><span class="open">View cake</span></div>
+      </a>
+    </main>
+    <footer><span>Yutong Liu · Computer Graphics</span><a href="../">Back to all projects</a></footer>
+  </div>
 </body>
 </html>
