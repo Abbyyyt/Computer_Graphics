@@ -3,80 +3,88 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b1020">
-  <title>Computer Graphics · Yutong Liu</title>
-  <meta name="description" content="Interactive WebGL work from a computer graphics course: shaders, ray tracing, procedural modeling, animation, and texture mapping.">
+  <meta name="theme-color" content="#f5f1e8">
+  <meta name="description" content="Computer graphics projects by Yutong Liu, made in Ken Perlin's Fall 2025 course at NYU.">
+  <title>Computer Graphics — Yutong Liu</title>
   <style>
-    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #0b1020; color: #eef2ff; }
+    :root { font-family: Arial, Helvetica, sans-serif; color: #20211d; background: #f5f1e8; }
     * { box-sizing: border-box; }
-    body { margin: 0; background: radial-gradient(circle at 85% 0%, #253258 0, transparent 34rem), radial-gradient(circle at 0% 45%, #122946 0, transparent 32rem), #0b1020; min-height: 100vh; }
+    body { margin: 0; }
     a { color: inherit; }
-    .wrap { width: min(1160px, calc(100% - 40px)); margin: auto; }
-    header { padding: 74px 0 46px; }
-    .eyebrow { color: #8caeff; letter-spacing: .22em; text-transform: uppercase; font-size: .78rem; font-weight: 700; }
-    h1 { margin: 12px 0 18px; max-width: 900px; font-size: clamp(3rem, 8vw, 6rem); line-height: .98; letter-spacing: -.065em; }
-    .lead { color: #bdc8e1; max-width: 690px; font-size: clamp(1.05rem, 2vw, 1.24rem); line-height: 1.65; }
-    .course { color: #a9bee7; margin: 4px 0 0; font-size: .95rem; }
-    .course a { text-underline-offset: 3px; }
-    .meta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
-    .pill { border: 1px solid #43557b; background: #18233b; color: #dce7ff; padding: 8px 12px; border-radius: 999px; font-size: .84rem; }
-    .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; border-bottom: 1px solid #34405d; margin-bottom: 24px; }
-    h2 { font-size: 1.45rem; letter-spacing: -.03em; }
-    .section-note { color: #96a7c6; font-size: .9rem; }
-    .feature { position: relative; display: block; overflow: hidden; margin: 0 0 56px; border: 1px solid #58659c; border-radius: 22px; padding: clamp(28px, 5vw, 56px); text-decoration: none; background: linear-gradient(115deg, #162a5b, #1d1946 58%, #392052); transition: transform .2s, border-color .2s; }
-    .feature::after { content: ""; position: absolute; right: -8%; top: -45%; width: 52%; aspect-ratio: 1; border: 2px solid #9fa7ff66; border-radius: 50%; box-shadow: 0 0 0 45px #737aff12, 0 0 0 100px #737aff0b; transform: rotate(-18deg); pointer-events: none; }
-    .feature:hover, .card:hover { transform: translateY(-4px); border-color: #a6b9ff; }
-    .feature small, .card small { color: #a6bdff; font-weight: 700; text-transform: uppercase; letter-spacing: .15em; }
-    .feature h3 { font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.05; letter-spacing: -.045em; margin: 16px 0; }
-    .feature p { max-width: 530px; color: #d0d8f3; line-height: 1.6; }
-    .open { display: inline-block; margin-top: 14px; color: #e5edff; font-weight: 700; }
-    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 70px; }
-    .card { --accent: #79afff; min-height: 256px; display: flex; flex-direction: column; border: 1px solid #34405d; border-radius: 18px; padding: 24px; text-decoration: none; background: linear-gradient(150deg, color-mix(in srgb, var(--accent), transparent 88%), #111b30 68%); transition: transform .2s, border-color .2s; }
-    .card .num { color: var(--accent); font-size: .83rem; font-weight: 800; letter-spacing: .16em; }
-    .card h3 { font-size: 1.4rem; letter-spacing: -.03em; line-height: 1.18; margin: 25px 0 8px; }
-    .card p { color: #bbc7df; line-height: 1.5; margin: 0 0 20px; font-size: .94rem; }
-    .card .open { margin-top: auto; font-size: .9rem; }
-    footer { border-top: 1px solid #34405d; padding: 22px 0 38px; color: #98a9c8; font-size: .88rem; }
-    @media (max-width: 850px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (max-width: 570px) { .wrap { width: min(100% - 28px, 1160px); } header { padding-top: 48px; } .grid { grid-template-columns: 1fr; } .card { min-height: 220px; } .section-note { display: none; } }
+    a:focus-visible { outline: 3px solid #ec572b; outline-offset: 5px; }
+    .page { width: min(1380px, calc(100% - 72px)); margin: 0 auto; }
+    .topline { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 23px 0; border-bottom: 2px solid #20211d; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .topline a { text-decoration: none; }
+    .topline a:hover { text-decoration: underline; text-underline-offset: 4px; }
+    .hero { position: relative; padding: clamp(60px, 7vw, 100px) 0 60px; }
+    .hero h1 { position: relative; z-index: 1; margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(70px, 11vw, 150px); font-weight: 400; line-height: .82; letter-spacing: -.092em; }
+    .hero h1 span { display: block; }
+    .hero h1 em { font-weight: 400; }
+    .hero-note { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; margin-top: 38px; }
+    .hero-note p { max-width: 520px; margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(22px, 2.5vw, 31px); line-height: 1.25; }
+    .hero-note small { font-size: 13px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; white-space: nowrap; }
+    .spark { position: absolute; top: 42px; right: 8%; width: clamp(88px, 11vw, 160px); transform: rotate(-19deg); }
+    .rule { height: 2px; background: #20211d; }
+    .feature-label, .gallery-head { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding: 24px 0; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    .feature { display: grid; grid-template-columns: 41% 59%; min-height: 390px; color: #f8f2e6; background: #162033; text-decoration: none; overflow: hidden; }
+    .feature-copy { position: relative; z-index: 2; display: flex; flex-direction: column; padding: clamp(28px, 4vw, 62px); }
+    .feature-copy .tiny { font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+    .feature-copy h2 { margin: auto 0 26px; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(55px, 5.8vw, 88px); line-height: .92; font-weight: 400; letter-spacing: -.075em; }
+    .feature-copy p { max-width: 330px; margin: 0 0 32px; font-size: 18px; line-height: 1.5; }
+    .feature-copy .visit { width: fit-content; border-bottom: 2px solid currentColor; padding-bottom: 6px; font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+    .feature-art { position: relative; min-height: 390px; background: #070d1c; overflow: hidden; }
+    .feature-art iframe { position: absolute; left: -300px; width: calc(100% + 300px); height: 100%; border: 0; pointer-events: none; }
+    .feature:hover .feature-copy .visit { color: #f97b57; }
+    .feature-art::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 90px #16203366; pointer-events: none; }
+    .gallery-head { margin-top: 55px; border-bottom: 2px solid #20211d; }
+    .gallery-head h2 { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(32px, 4vw, 52px); font-weight: 400; letter-spacing: -.06em; text-transform: none; }
+    .gallery-head span { text-align: right; }
+    .gallery { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px 18px; padding: 24px 0 80px; }
+    .work { min-width: 0; text-decoration: none; }
+    .art { position: relative; display: grid; place-items: center; aspect-ratio: 1.25; overflow: hidden; background: var(--bg); }
+    .art svg { width: 82%; height: 82%; overflow: visible; transition: transform .45s cubic-bezier(.2,.8,.2,1); }
+    .work:hover .art > svg { transform: scale(1.07) rotate(-2deg); }
+    .caption { border-top: 2px solid #20211d; margin-top: 9px; padding-top: 10px; }
+    .caption h3 { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(22px, 2.25vw, 30px); font-weight: 400; line-height: 1.05; letter-spacing: -.045em; }
+    .caption span { display: block; margin-top: 8px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+    footer { display: flex; justify-content: space-between; gap: 30px; padding: 30px 0 48px; border-top: 2px solid #20211d; font-size: 13px; line-height: 1.5; }
+    footer a { text-underline-offset: 3px; }
+    @media (max-width: 1000px) { .gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 850px) { .page { width: min(100% - 40px, 1380px); } .feature-copy { padding: 28px; } .feature-copy h2 { font-size: 55px; } }
+    @media (max-width: 620px) { .page { width: calc(100% - 28px); } .topline { font-size: 11px; } .hero { padding: 65px 0 42px; } .hero h1 { font-size: clamp(56px, 14vw, 92px); } .hero-note { display: block; margin-top: 26px; } .hero-note small { display: block; margin-top: 16px; } .spark { top: 15px; right: 10px; width: 75px; } .feature { grid-template-columns: 1fr; min-height: 0; } .feature-copy { min-height: 270px; } .feature-copy h2 { font-size: 55px; } .feature-copy p { font-size: 16px; margin-bottom: 15px; } .feature-art { min-height: 230px; } .gallery-head { margin-top: 45px; } .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 12px; padding-bottom: 60px; } .caption h3 { font-size: clamp(18px, 5vw, 23px); } .caption span { font-size: 11px; } footer { display: block; } footer span { display: block; margin-top: 8px; } }
+    @media (prefers-reduced-motion: reduce) { .art svg { transition: none; } }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <div class="eyebrow">Yutong Liu · NYU · Fall 2025</div>
-      <h1>Computer<br>Graphics</h1>
-      <p class="lead">A collection of interactive WebGL pieces exploring shaders, ray tracing, procedural geometry, animation, and textures. Open a piece to see it in motion.</p>
-      <p class="course"><a href="https://cs.nyu.edu/~perlin/courses/fall2025/">CSCI-GA.2270-001</a> · Professor Ken Perlin</p>
-      <div class="meta"><span class="pill">10 homework projects</span><span class="pill">1 final project</span><span class="pill">WebGL 2</span></div>
+  <div class="page">
+    <nav class="topline" aria-label="Page information"><span>Yutong Liu</span><a href="https://cs.nyu.edu/~perlin/courses/fall2025/">NYU · CSCI-GA.2270-001 · Fall 2025</a></nav>
+    <header class="hero">
+      <svg class="spark" viewBox="0 0 160 160" aria-hidden="true"><path d="M79 5 89 61 143 30 103 76 154 101 96 94 82 154 69 97 16 132 55 83 4 56 63 67Z" fill="#fa6136"/><circle cx="81" cy="80" r="11" fill="#f5f1e8"/></svg>
+      <h1><span>Computer</span><span><em>Graphics.</em></span></h1>
+      <div class="hero-note"><p>Things I made while learning to build worlds from scratch.</p><small>Professor Ken Perlin · 2025</small></div>
     </header>
-
-    <section aria-labelledby="featured-title">
-      <div class="section-head"><h2 id="featured-title">Featured project</h2><span class="section-note">Interactive environment</span></div>
-      <a class="feature" href="./final-project/" target="_blank" rel="noopener">
-        <small>Final project · Procedural world</small>
-        <h3>Cyberpunk City</h3>
-        <p>Explore a generated city of glowing towers and holographic signs. Adjust building density, height, and window lighting while moving through the scene.</p>
-        <span class="open">Open project ↗</span>
-      </a>
-    </section>
-
-    <main aria-labelledby="homework-title">
-      <div class="section-head"><h2 id="homework-title">Homework projects</h2><span class="section-note">Select a card to launch the original scene</span></div>
-      <div class="grid">
-        <a class="card" href="./hw1/" target="_blank" rel="noopener" style="--accent:#ff9d87"><span class="num">HW 01 · SHADERS</span><h3>Chromatic Layers</h3><p>Rotating, time-varying color fields built in a fragment shader.</p><span class="open">Open scene ↗</span></a>
-        <a class="card" href="./hw2/" target="_blank" rel="noopener" style="--accent:#7bcfff"><span class="num">HW 02 · RAY TRACING</span><h3>Ripple Pond</h3><p>Click the water to create expanding, overlapping ripples.</p><span class="open">Open scene ↗</span></a>
-        <a class="card" href="./hw3/" target="_blank" rel="noopener" style="--accent:#ffb3b3"><span class="num">HW 03 · QUADRICS</span><h3>Birthday Cakes</h3><p>Two cake scenes modeled through quadric intersections and lighting.</p><span class="open">Open scenes ↗</span></a>
-        <a class="card" href="./hw4/" target="_blank" rel="noopener" style="--accent:#c5a9ff"><span class="num">HW 04 · NOISE</span><h3>Moonlit Water</h3><p>Procedural clouds, a textured moon, and animated water.</p><span class="open">Open scene ↗</span></a>
-        <a class="card" href="./hw5/" target="_blank" rel="noopener" style="--accent:#e9c980"><span class="num">HW 05 · MESHES</span><h3>Deathly Hallows</h3><p>Parametric geometry with metal, stone, and wood materials.</p><span class="open">Open scene ↗</span></a>
-        <a class="card" href="./hw6/" target="_blank" rel="noopener" style="--accent:#90deca"><span class="num">HW 06 · SPLINES</span><h3>Jade Teapot</h3><p>Bézier patches and animated lid and pouring motion.</p><span class="open">Open scene ↗</span></a>
-        <a class="card" href="./hw7/" target="_blank" rel="noopener" style="--accent:#f7ab7b"><span class="num">HW 07 · KINEMATICS</span><h3>Halloween Spider</h3><p>Drag and spin a hanging spider with spring motion and inverse kinematics.</p><span class="open">Open scene ↗</span></a>
-        <a class="card" href="./hw8/" target="_blank" rel="noopener" style="--accent:#78e3e1"><span class="num">HW 08 · CURVES</span><h3>DNA Helix</h3><p>A double helix made from paths, connectors, and animated motion.</p><span class="open">Open scene ↗</span></a>
-        <a class="card" href="./hw9/" target="_blank" rel="noopener" style="--accent:#95d88b"><span class="num">HW 09 · IMPLICIT SURFACES</span><h3>Animated Snake</h3><p>Blended geometry and skeletal deformation create a flowing body.</p><span class="open">Open scene ↗</span></a>
-        <a class="card" href="./hw10/" target="_blank" rel="noopener" style="--accent:#e7b2e0"><span class="num">HW 10 · TEXTURES</span><h3>Vinyl Record</h3><p>A spinning record with groove shading, a tonearm, and floating graphics.</p><span class="open">Open scene ↗</span></a>
+    <div class="rule"></div>
+    <div class="feature-label"><span>Final project</span><span>Cyberpunk City</span></div>
+    <a class="feature" href="./final-project/" target="_blank" rel="noopener" aria-label="Open Cyberpunk City final project">
+      <div class="feature-copy"><span class="tiny">An interactive city</span><h2>Cyberpunk<br>City</h2><p>A city that keeps changing. Move through it and shape its skyline.</p><span class="visit">Enter the city</span></div>
+      <div class="feature-art"><iframe src="./final-project/" title="Live preview of Cyberpunk City" tabindex="-1" aria-hidden="true" loading="lazy"></iframe></div>
+    </a>
+    <main>
+      <div class="gallery-head"><h2>Other experiments</h2></div>
+      <div class="gallery">
+        <a class="work" href="./hw1/" target="_blank" rel="noopener"><div class="art" style="--bg:#f06c49"><svg viewBox="0 0 400 300" aria-hidden="true"><g fill="#174a78"><path d="M50 150 160 35l86 77-100 109Z"/><path d="m184 128 122-70 51 123-123 65Z"/></g><g fill="#f4de79"><path d="m96 46 110 16-27 73-112-17Z"/><path d="m190 204 116-62 52 86-115 55Z"/></g></svg></div><div class="caption"><h3>Chromatic Layers</h3><span>01 · Shaders</span></div></a>
+        <a class="work" href="./hw2/" target="_blank" rel="noopener"><div class="art" style="--bg:#abc9ed"><svg viewBox="0 0 400 300" aria-hidden="true"><defs><pattern id="dots" width="32" height="32" patternUnits="userSpaceOnUse"><circle cx="16" cy="16" r="9" fill="#2355c9"/></pattern></defs><rect x="40" y="18" width="320" height="260" fill="url(#dots)"/><g fill="none" stroke="#f2f0e8" stroke-width="4"><circle cx="198" cy="144" r="46"/><circle cx="198" cy="144" r="81"/><circle cx="198" cy="144" r="115"/></g></svg></div><div class="caption"><h3>Ripple Pond</h3><span>02 · Ray tracing</span></div></a>
+        <a class="work" href="./hw3/" target="_blank" rel="noopener"><div class="art" style="--bg:#eeb8bd"><svg viewBox="0 0 400 300" aria-hidden="true"><path d="M100 189h200v67H100z" fill="#f9e3ba"/><path d="M126 127h148v63H126z" fill="#b2778a"/><path d="M158 81h84v47h-84z" fill="#f9e3ba"/><path d="M196 45h8v36h-8z" fill="#65464d"/><path d="M200 29c-11 11-8 18 0 18s10-8 0-18Z" fill="#f0642e"/><path d="M100 208h200M126 147h148" stroke="#ef775f" stroke-width="8" stroke-dasharray="30 20"/></svg></div><div class="caption"><h3>Birthday Cakes</h3><span>03 · Quadrics</span></div></a>
+        <a class="work" href="./hw4/" target="_blank" rel="noopener"><div class="art" style="--bg:#667bbb"><svg viewBox="0 0 400 300" aria-hidden="true"><circle cx="292" cy="82" r="42" fill="#fff3bf"/><path d="M0 184q70-25 140 0t140 0q60-20 120 0v116H0Z" fill="#265b9c"/><path d="M0 218q70-25 140 0t140 0q60-20 120 0M0 255q70-25 140 0t140 0q60-20 120 0" fill="none" stroke="#95b6d5" stroke-width="5"/></svg></div><div class="caption"><h3>Moonlit Water</h3><span>04 · Noise</span></div></a>
+        <a class="work" href="./hw5/" target="_blank" rel="noopener"><div class="art" style="--bg:#c9c7ad"><svg viewBox="0 0 400 300" aria-hidden="true"><path d="M200 36 43 270h314Z" fill="none" stroke="#454c43" stroke-width="14" stroke-linejoin="round"/><circle cx="200" cy="177" r="74" fill="none" stroke="#727a59" stroke-width="20"/><path d="M200 33v258" stroke="#63452e" stroke-width="16"/></svg></div><div class="caption"><h3>Deathly Hallows</h3><span>05 · Meshes</span></div></a>
+        <a class="work" href="./hw6/" target="_blank" rel="noopener"><div class="art" style="--bg:#a7cfb9"><svg viewBox="0 0 400 300" aria-hidden="true"><path d="M126 91q74-35 147 0l-14 127q-45 38-118 0Z" fill="#3a7467"/><path d="M105 109q-59-12-47 54 8 56 85 30M269 115q64-1 84-35-7 65-88 69" fill="none" stroke="#3a7467" stroke-width="20"/><path d="M130 89h140M173 68h54" stroke="#294f48" stroke-width="13" stroke-linecap="round"/></svg></div><div class="caption"><h3>Jade Teapot</h3><span>06 · Splines</span></div></a>
+        <a class="work" href="./hw7/" target="_blank" rel="noopener"><div class="art" style="--bg:#e2aa73"><svg viewBox="0 0 400 300" aria-hidden="true"><path d="M200 0v122" stroke="#2a2826" stroke-width="5"/><g fill="none" stroke="#2a2826" stroke-width="13" stroke-linecap="round"><path d="m159 170-71-25-44 30M153 188l-79 17-29 45M160 206l-58 43-10 33M241 170l71-25 44 30M247 188l79 17 29 45M240 206l58 43 10 33"/></g><ellipse cx="200" cy="186" rx="50" ry="62" fill="#2a2826"/><circle cx="184" cy="160" r="7" fill="#ed4e34"/><circle cx="216" cy="160" r="7" fill="#ed4e34"/></svg></div><div class="caption"><h3>Halloween Spider</h3><span>07 · Motion</span></div></a>
+        <a class="work" href="./hw8/" target="_blank" rel="noopener"><div class="art" style="--bg:#a8ded9"><svg viewBox="0 0 400 300" aria-hidden="true"><path d="M70 0c180 70 80 230 260 300" fill="none" stroke="#d7473f" stroke-width="21"/><path d="M330 0C150 70 250 230 70 300" fill="none" stroke="#157d8c" stroke-width="21"/><g stroke="#f5f1e8" stroke-width="9"><path d="M100 43h200M148 97h104M162 151h76M147 207h106M99 261h202"/></g></svg></div><div class="caption"><h3>DNA Helix</h3><span>08 · Curves</span></div></a>
+        <a class="work" href="./hw9/" target="_blank" rel="noopener"><div class="art" style="--bg:#c8dd8e"><svg viewBox="0 0 400 300" aria-hidden="true"><path d="M40 192c36-126 113 93 174-4S325 91 360 155" fill="none" stroke="#286f38" stroke-width="56" stroke-linecap="round"/><circle cx="352" cy="143" r="6" fill="#fbf2d4"/></svg></div><div class="caption"><h3>Animated Snake</h3><span>09 · Implicit forms</span></div></a>
+        <a class="work" href="./hw10/" target="_blank" rel="noopener"><div class="art" style="--bg:#e8bdd1"><svg viewBox="0 0 400 300" aria-hidden="true"><g fill="none" stroke="#24252d"><circle cx="184" cy="148" r="128" stroke-width="17"/><circle cx="184" cy="148" r="98" stroke-width="4"/><circle cx="184" cy="148" r="78" stroke-width="4"/><circle cx="184" cy="148" r="58" stroke-width="4"/></g><circle cx="184" cy="148" r="31" fill="#ee784e"/><circle cx="184" cy="148" r="6" fill="#f5f1e8"/><path d="m370 38-91 112 31 57" fill="none" stroke="#f5f1e8" stroke-width="14" stroke-linecap="round"/></svg></div><div class="caption"><h3>Vinyl Record</h3><span>10 · Textures</span></div></a>
       </div>
     </main>
-    <footer>Computer Graphics · Yutong Liu</footer>
+    <footer><span>Yutong Liu · Computer Graphics · Fall 2025</span><span>Made for <a href="https://cs.nyu.edu/~perlin/courses/fall2025/">Ken Perlin's course at NYU</a>.</span></footer>
   </div>
 </body>
 </html>
