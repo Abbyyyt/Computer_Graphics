@@ -27,17 +27,23 @@
     .rule { height: 2px; background: #20211d; }
     .feature-label, .gallery-head { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding: 24px 0; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
     .feature { display: grid; grid-template-columns: 41% 59%; min-height: 390px; color: #f8f2e6; background: #162033; text-decoration: none; overflow: hidden; }
-    .feature-copy { position: relative; z-index: 2; display: flex; flex-direction: column; padding: clamp(28px, 4vw, 62px); }
+    .feature-copy { position: relative; z-index: 2; display: flex; flex-direction: column; padding: clamp(28px, 4vw, 62px); color: inherit; text-decoration: none; }
     .feature-copy .tiny { font-size: 13px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
     .feature-copy h2 { margin: auto 0 26px; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(55px, 5.8vw, 88px); line-height: .92; font-weight: 400; letter-spacing: -.075em; }
     .feature-copy p { max-width: 330px; margin: 0 0 32px; font-size: 18px; line-height: 1.5; }
     .feature-copy .visit { width: fit-content; border-bottom: 2px solid currentColor; padding-bottom: 6px; font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
     .feature-art { position: relative; min-height: 390px; background: #070d1c; overflow: hidden; }
     .feature-art iframe { position: absolute; left: -300px; width: calc(100% + 300px); height: 100%; border: 0; pointer-events: none; }
-    .feature:hover .feature-copy .visit { color: #f97b57; }
+    .feature:hover .visit, .feature:focus-visible .visit { color: #f97b57; }
     .feature-art::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 90px #16203366; pointer-events: none; }
-    .feature-detail { position: absolute; z-index: 2; right: 24px; bottom: 24px; width: min(440px, calc(100% - 48px)); padding: 18px 20px; background: #f5f1e8; color: #20211d; font-size: 16px; line-height: 1.45; opacity: 0; transform: translateY(12px); transition: opacity .2s, transform .2s; pointer-events: none; }
-    .feature:hover .feature-detail, .feature:focus-visible .feature-detail { opacity: 1; transform: none; }
+    .city-hints { position: absolute; z-index: 3; right: 16px; bottom: 16px; display: flex; gap: 8px; max-width: calc(100% - 32px); pointer-events: none; }
+    .city-hint { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 12px 14px; background: #f5f1e8ed; color: #20211d; }
+    .city-hint strong { display: block; font-size: 14px; line-height: 1.15; }
+    .city-hint small { display: block; margin-top: 3px; font-size: 11px; white-space: nowrap; }
+    .hint-arrows { flex: none; width: 35px; color: #e45b38; font: 700 23px/.7 Georgia, serif; text-align: center; }
+    .hint-sliders { flex: none; display: grid; gap: 8px; width: 36px; }
+    .hint-sliders i { position: relative; display: block; height: 2px; background: #20211d; }
+    .hint-sliders i::after { content: ''; position: absolute; left: var(--dot); top: -4px; width: 9px; height: 9px; border-radius: 50%; background: #e45b38; }
     .gallery-head { margin-top: 55px; border-bottom: 2px solid #20211d; }
     .gallery-head h2 { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(32px, 4vw, 52px); font-weight: 400; letter-spacing: -.06em; text-transform: none; }
     .gallery-head span { text-align: right; }
@@ -55,8 +61,8 @@
     footer a { text-underline-offset: 3px; }
     @media (max-width: 1000px) { .gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     @media (max-width: 850px) { .page { width: min(100% - 40px, 1380px); } .feature-copy { padding: 28px; } .feature-copy h2 { font-size: 55px; } }
-    @media (max-width: 620px) { .page { width: calc(100% - 28px); } .topline { font-size: 11px; } .hero { padding: 65px 0 42px; } .hero h1 { font-size: clamp(56px, 14vw, 92px); } .hero-note { display: block; margin-top: 26px; } .hero-note small { display: block; margin-top: 16px; } .spark { top: 15px; right: 10px; width: 75px; } .feature { grid-template-columns: 1fr; min-height: 0; } .feature-copy { min-height: 270px; } .feature-copy h2 { font-size: 55px; } .feature-copy p { font-size: 16px; margin-bottom: 15px; } .feature-art { min-height: 230px; } .gallery-head { margin-top: 45px; } .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 12px; padding-bottom: 60px; } .caption h3 { font-size: clamp(18px, 5vw, 23px); } .caption span { font-size: 11px; } footer { display: block; } footer span { display: block; margin-top: 8px; } }
-    @media (prefers-reduced-motion: reduce) { .art svg, .detail, .feature-detail { transition: none; } }
+    @media (max-width: 620px) { .page { width: calc(100% - 28px); } .topline { font-size: 11px; } .hero { padding: 65px 0 42px; } .hero h1 { font-size: clamp(56px, 14vw, 92px); } .hero-note { display: block; margin-top: 26px; } .hero-note small { display: block; margin-top: 16px; } .spark { top: 15px; right: 10px; width: 75px; } .feature { grid-template-columns: 1fr; min-height: 0; } .feature-copy { min-height: 270px; } .feature-copy h2 { font-size: 55px; } .feature-copy p { font-size: 16px; margin-bottom: 15px; } .feature-art { min-height: 230px; } .city-hints { left: 8px; right: 8px; bottom: 8px; gap: 6px; max-width: none; } .city-hint { flex: 1; gap: 7px; padding: 9px; } .city-hint strong { font-size: 12px; } .city-hint small { display: none; } .hint-arrows, .hint-sliders { width: 28px; } .hint-arrows { font-size: 18px; } .gallery-head { margin-top: 45px; } .gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 12px; padding-bottom: 60px; } .caption h3 { font-size: clamp(18px, 5vw, 23px); } .caption span { font-size: 11px; } footer { display: block; } footer span { display: block; margin-top: 8px; } }
+    @media (prefers-reduced-motion: reduce) { .art svg, .detail { transition: none; } }
   </style>
 </head>
 <body>
@@ -69,9 +75,15 @@
     </header>
     <div class="rule"></div>
     <div class="feature-label"><span>Final project</span><span>Cyberpunk City</span></div>
-    <a class="feature" href="./final-project/" target="_blank" rel="noopener" aria-label="Open Cyberpunk City final project">
-      <div class="feature-copy"><span class="tiny">An interactive city</span><h2>Cyberpunk<br>City</h2><p>A city that keeps changing. Move through it and shape its skyline.</p><span class="visit">Enter the city</span></div>
-      <div class="feature-art"><iframe src="./final-project/" title="Live preview of Cyberpunk City" tabindex="-1" aria-hidden="true" loading="lazy"></iframe><span class="feature-detail">I generated the skyline procedurally, shaded its windows and signs, and added camera controls and sliders to reshape the city.</span></div>
+    <a class="feature" href="./final-project/" target="_blank" rel="noopener" aria-label="Open Cyberpunk City, an explorable city whose skyline you can change">
+      <div class="feature-copy"><span class="tiny">An interactive city</span><h2>Cyberpunk<br>City</h2><p>Fly through a city of lights and make its skyline your own.</p><span class="visit">Enter the city</span></div>
+      <div class="feature-art">
+        <iframe src="./final-project/" title="Live preview of Cyberpunk City" tabindex="-1" aria-hidden="true" loading="lazy"></iframe>
+        <div class="city-hints" aria-hidden="true">
+          <div class="city-hint"><span class="hint-arrows">↑<br>↔<br>↓</span><span><strong>Fly around</strong><small>Explore inside</small></span></div>
+          <div class="city-hint"><span class="hint-sliders"><i style="--dot:4px"></i><i style="--dot:22px"></i><i style="--dot:13px"></i></span><span><strong>Reshape the city</strong><small>Towers · height · light</small></span></div>
+          </div>
+      </div>
     </a>
     <main>
       <div class="gallery-head"><h2>Other experiments</h2></div>
