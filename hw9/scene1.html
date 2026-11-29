@@ -1,0 +1,136 @@
+<!-- 
+  HW9 Scene1: Animated Leg Bend
+  演示：用隐式曲面（Blobs）表示腿部，通过骨骼权重实现关节弯曲动画
+-->
+<body bgcolor=black>
+<center><canvas id=canvas width=800 height=800></canvas>
+<script src=webgl.js></script>
+<script src=implicit.js></script>
+<script>
+
+function Scene() {
+
+   // ========== VERTEX SHADER ==========
+   // 职责：处理每个顶点的位置和骨骼变形
+   this.vertexShader = `#version 300 es
+      uniform mat4 uMF;           // 透视投影矩阵
+      uniform mat4 uMI;           // 逆矩阵（用于法线变换）
+      uniform mat4 uMat[20];      // 20 个骨骼变换矩阵（A、B、C）
+      
+      in  vec3 aPos;              // 顶点位置
+      in  vec3 aNor;              // 顶点法线
+      in  vec3 aWts0;             // 骨骼权重 0-2（编码：骨骼ID.权重）
+      in  vec3 aWts1;             // 骨骼权重 3-5（编码：骨骼ID.权重）
+      
+      out vec3 vPos;              // 传给片段着色器的位置
+      out vec3 vNor;              // 传给片段着色器的法线
+      
+      void main() {
+         // 步骤1：先应用透视投影
+         vec4 p = uMF * vec4(aPos, 1.);
+         
+         // 步骤2：根据骨骼权重混合位置
+         // 这个顶点可能受多个骨骼影响，用权重加权平均
+         vec4 pos = vec4(0.);
+         for (int i = 0 ; i < 20 ; i++) {
+            // 检查 aWts0 的三个分量
+            if (i == int(aWts0.x)) pos += mod(aWts0.x, 1.) * (uMat[i] * p);  // 骨骼0
+            if (i == int(aWts0.y)) pos += mod(aWts0.y, 1.) * (uMat[i] * p);  // 骨骼1
+            if (i == int(aWts0.z)) pos += mod(aWts0.z, 1.) * (uMat[i] * p);  // 骨骼2
+            // 检查 aWts1 的三个分量
+            if (i == int(aWts1.x)) pos += mod(aWts1.x, 1.) * (uMat[i] * p);
+            if (i == int(aWts1.y)) pos += mod(aWts1.y, 1.) * (uMat[i] * p);
+            if (i == int(aWts1.z)) pos += mod(aWts1.z, 1.) * (uMat[i] * p);
+         }
+         
+         // 步骤3：变换法线（用逆转置矩阵）
+         vec4 nor = vec4(aNor, 0.) * uMI;
+         
+         // 步骤4：输出最终顶点位置和数据给光栅化器
+         gl_Position = pos * vec4(1.,1.,-.1,1.);
+         vPos = pos.xyz;
+         vNor = nor.xyz;
+      }
+   `;
+
+   // 使用默认片段着色器（Phong 光照）
+   this.fragmentShader = Shader.defaultFragmentShader;
+
+   // ========== 构建隐式曲面模型（腿部结构） ==========
+   
+   // 创建 Blobs 对象（来自 implicit.js）
+   // Blobs 是一个隐式曲面定义工具，可以添加多个球体并混合
+   let blobs = new Blobs();
+
+   // 定义三个球体的变换矩阵（这三个球组成"腿"）
+   // m1：大腿上部（最大的球）
+   let m1 = mxm(move(-.13,-.05,0), scale(.21,.07,.07));
+   // m2：膝盖关节（中等大小的球）
+   let m2 = mxm(move(-.01, .00,0), scale(.08,.05,.05));
+   // m3：小腿下部（第二大的球）
+   let m3 = mxm(move( .14,-.05,0), scale(.20,.06,.06));
+
+   // 添加三个球到 blobs（都是 SPHERE 形状，模糊值 0.5）
+   blobs.addBlob(blobs.SPHERE, m1, .5);  // 大腿：在 (-0.13, -0.05) 处，大小 0.21×0.07×0.07
+   blobs.addBlob(blobs.SPHERE, m2, .5);  // 膝盖：在 (-0.01, 0) 处，大小 0.08×0.05×0.05
+   blobs.addBlob(blobs.SPHERE, m3, .5);  // 小腿：在 (0.14, -0.05) 处，大小 0.20×0.06×0.06
+
+   // ========== 生成三角形网格 ==========
+   // implicitSurfaceTriangleMesh 是 implicit.js 提供的函数
+   // 作用：把隐式曲面（三个球体的混合）转换成三角形网格
+   // 参数：blobs 对象（定义隐式函数）、150（分辨率：150×150×150 体积采样）
+   let mesh = { data: implicitSurfaceTriangleMesh(blobs, 150) };
+   // 结果：mesh 包含所有顶点数据 [位置, 法线, 骨骼权重, 位置, 法线, 权重, ...]
+
+   let M = new Matrix();  // 矩阵栈
+
+   // ========== 每帧更新（动画循环） ==========
+   this.update = () => {
+      let time = Date.now() / 1000;  // 当前时间（秒）
+      let A, B, C;                   // 三个骨骼的变换矩阵
+      
+      // bend：弯曲角度，随时间振荡 [-0.5, 0.5]
+      // 使用 c(time) 函数（某种周期函数），产生平滑的动画
+      let bend = c(time) * .5 - .5;
+
+      // 构建三个骨骼的变换矩阵
+      M.push();  // 保存当前矩阵栈
+         // 步骤1：设置大腿的基础位置和旋转
+         M.move(-.2-.2*bend, .55-.2*bend, 0);  // 大腿中心位置（随弯曲移动）
+         M.turnZ(-Math.PI/2 - bend);            // 大腿初始方向（垂直）+ 弯曲角度
+         M.move(.3, 0, 0);                      // 从中心向前移动
+         A = M.get();  // 保存大腿矩阵 uMat[0]
+         
+         // 步骤2：从大腿接合处开始构建膝盖
+         M.move(.05, 0, 0);                     // 沿大腿方向继续
+         M.turnZ(bend);                         // 膝盖弯曲（相对大腿）
+         M.move(.05-.1*bend, 0, 0);             // 膝盖接合点
+         B = M.get();  // 保存膝盖矩阵 uMat[1]
+         
+         // 步骤3：从膝盖接合处开始构建小腿
+         M.move(.05, 0, 0);                     // 沿膝盖方向继续
+         M.turnZ(bend);                         // 小腿弯曲（相对膝盖）
+         M.move(.05, 0, 0);                     // 小腿接合点
+         C = M.get();  // 保存小腿矩阵 uMat[2]
+      M.pop();  // 恢复矩阵栈
+
+      // ========== 传送数据给着色器并渲染 ==========
+      
+      // 传三个骨骼矩阵给顶点着色器的 uMat[20] 数组
+      // 顶点着色器会根据权重混合这些矩阵来变形顶点
+      setUniform('Matrix4fv', 'uMat', false, [A,B,C].flat());
+      
+      // 告诉 WebGL 顶点数据的格式
+      // ['aPos',3, 'aNor',3, 'aWts0',3, 'aWts1',3]
+      // 意思：位置3浮点数、法线3浮点数、权重0是3浮点数、权重1是3浮点数
+      vertexMap(['aPos',3,'aNor',3,'aWts0',3,'aWts1',3]);
+      
+      // 绘制网格（应用 scale(2) 放大）
+      // 颜色 [1,.7,.5] 是肉色
+      drawObj(mesh, scale(2), [1,.7,.5]);
+   }
+}
+
+gl_start(canvas, new Scene());
+</script>
+

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1020">
+  <title>Computer Graphics · Yutong Liu</title>
+  <meta name="description" content="Interactive WebGL work from a computer graphics course: shaders, ray tracing, procedural modeling, animation, and texture mapping.">
+  <style>
+    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #0b1020; color: #eef2ff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(circle at 85% 0%, #253258 0, transparent 34rem), radial-gradient(circle at 0% 45%, #122946 0, transparent 32rem), #0b1020; min-height: 100vh; }
+    a { color: inherit; }
+    .wrap { width: min(1160px, calc(100% - 40px)); margin: auto; }
+    header { padding: 74px 0 46px; }
+    .eyebrow { color: #8caeff; letter-spacing: .22em; text-transform: uppercase; font-size: .78rem; font-weight: 700; }
+    h1 { margin: 12px 0 18px; max-width: 900px; font-size: clamp(3rem, 8vw, 6rem); line-height: .98; letter-spacing: -.065em; }
+    .lead { color: #bdc8e1; max-width: 690px; font-size: clamp(1.05rem, 2vw, 1.24rem); line-height: 1.65; }
+    .meta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+    .pill { border: 1px solid #43557b; background: #18233b; color: #dce7ff; padding: 8px 12px; border-radius: 999px; font-size: .84rem; }
+    .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 20px; border-bottom: 1px solid #34405d; margin-bottom: 24px; }
+    h2 { font-size: 1.45rem; letter-spacing: -.03em; }
+    .section-note { color: #96a7c6; font-size: .9rem; }
+    .feature { position: relative; display: block; overflow: hidden; margin: 0 0 56px; border: 1px solid #58659c; border-radius: 22px; padding: clamp(28px, 5vw, 56px); text-decoration: none; background: linear-gradient(115deg, #162a5b, #1d1946 58%, #392052); transition: transform .2s, border-color .2s; }
+    .feature::after { content: ""; position: absolute; right: -8%; top: -45%; width: 52%; aspect-ratio: 1; border: 2px solid #9fa7ff66; border-radius: 50%; box-shadow: 0 0 0 45px #737aff12, 0 0 0 100px #737aff0b; transform: rotate(-18deg); pointer-events: none; }
+    .feature:hover, .card:hover { transform: translateY(-4px); border-color: #a6b9ff; }
+    .feature small, .card small { color: #a6bdff; font-weight: 700; text-transform: uppercase; letter-spacing: .15em; }
+    .feature h3 { font-size: clamp(2rem, 5vw, 3.5rem); line-height: 1.05; letter-spacing: -.045em; margin: 16px 0; }
+    .feature p { max-width: 530px; color: #d0d8f3; line-height: 1.6; }
+    .open { display: inline-block; margin-top: 14px; color: #e5edff; font-weight: 700; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 70px; }
+    .card { --accent: #79afff; min-height: 256px; display: flex; flex-direction: column; border: 1px solid #34405d; border-radius: 18px; padding: 24px; text-decoration: none; background: linear-gradient(150deg, color-mix(in srgb, var(--accent), transparent 88%), #111b30 68%); transition: transform .2s, border-color .2s; }
+    .card .num { color: var(--accent); font-size: .83rem; font-weight: 800; letter-spacing: .16em; }
+    .card h3 { font-size: 1.4rem; letter-spacing: -.03em; line-height: 1.18; margin: 25px 0 8px; }
+    .card p { color: #bbc7df; line-height: 1.5; margin: 0 0 20px; font-size: .94rem; }
+    .card .open { margin-top: auto; font-size: .9rem; }
+    footer { border-top: 1px solid #34405d; padding: 22px 0 38px; color: #98a9c8; font-size: .88rem; }
+    @media (max-width: 850px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 570px) { .wrap { width: min(100% - 28px, 1160px); } header { padding-top: 48px; } .grid { grid-template-columns: 1fr; } .card { min-height: 220px; } .section-note { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="eyebrow">Yutong Liu · Fall 2025</div>
+      <h1>Computer<br>Graphics</h1>
+      <p class="lead">A collection of interactive WebGL pieces exploring shaders, ray tracing, procedural geometry, animation, and textures. Open a piece to see it in motion.</p>
+      <div class="meta"><span class="pill">10 homework projects</span><span class="pill">1 final project</span><span class="pill">WebGL 2</span></div>
+    </header>
+
+    <section aria-labelledby="featured-title">
+      <div class="section-head"><h2 id="featured-title">Featured project</h2><span class="section-note">Interactive environment</span></div>
+      <a class="feature" href="./final-project/" target="_blank" rel="noopener">
+        <small>Final project · Procedural world</small>
+        <h3>Cyberpunk City</h3>
+        <p>Explore a generated city of glowing towers and holographic signs. Adjust building density, height, and window lighting while moving through the scene.</p>
+        <span class="open">Open project ↗</span>
+      </a>
+    </section>
+
+    <main aria-labelledby="homework-title">
+      <div class="section-head"><h2 id="homework-title">Homework projects</h2><span class="section-note">Select a card to launch the original scene</span></div>
+      <div class="grid">
+        <a class="card" href="./hw1/" target="_blank" rel="noopener" style="--accent:#ff9d87"><span class="num">HW 01 · SHADERS</span><h3>Chromatic Layers</h3><p>Rotating, time-varying color fields built in a fragment shader.</p><span class="open">Open scene ↗</span></a>
+        <a class="card" href="./hw2/" target="_blank" rel="noopener" style="--accent:#7bcfff"><span class="num">HW 02 · RAY TRACING</span><h3>Ripple Pond</h3><p>Click the water to create expanding, overlapping ripples.</p><span class="open">Open scene ↗</span></a>
+        <a class="card" href="./hw3/" target="_blank" rel="noopener" style="--accent:#ffb3b3"><span class="num">HW 03 · QUADRICS</span><h3>Birthday Cakes</h3><p>Two cake scenes modeled through quadric intersections and lighting.</p><span class="open">Open scenes ↗</span></a>
+        <a class="card" href="./hw4/" target="_blank" rel="noopener" style="--accent:#c5a9ff"><span class="num">HW 04 · NOISE</span><h3>Moonlit Water</h3><p>Procedural clouds, a textured moon, and animated water.</p><span class="open">Open scene ↗</span></a>
+        <a class="card" href="./hw5/" target="_blank" rel="noopener" style="--accent:#e9c980"><span class="num">HW 05 · MESHES</span><h3>Deathly Hallows</h3><p>Parametric geometry with metal, stone, and wood materials.</p><span class="open">Open scene ↗</span></a>
+        <a class="card" href="./hw6/" target="_blank" rel="noopener" style="--accent:#90deca"><span class="num">HW 06 · SPLINES</span><h3>Jade Teapot</h3><p>Bézier patches and animated lid and pouring motion.</p><span class="open">Open scene ↗</span></a>
+        <a class="card" href="./hw7/" target="_blank" rel="noopener" style="--accent:#f7ab7b"><span class="num">HW 07 · KINEMATICS</span><h3>Halloween Spider</h3><p>Drag and spin a hanging spider with spring motion and inverse kinematics.</p><span class="open">Open scene ↗</span></a>
+        <a class="card" href="./hw8/" target="_blank" rel="noopener" style="--accent:#78e3e1"><span class="num">HW 08 · CURVES</span><h3>DNA Helix</h3><p>A double helix made from paths, connectors, and animated motion.</p><span class="open">Open scene ↗</span></a>
+        <a class="card" href="./hw9/" target="_blank" rel="noopener" style="--accent:#95d88b"><span class="num">HW 09 · IMPLICIT SURFACES</span><h3>Animated Snake</h3><p>Blended geometry and skeletal deformation create a flowing body.</p><span class="open">Open scene ↗</span></a>
+        <a class="card" href="./hw10/" target="_blank" rel="noopener" style="--accent:#e7b2e0"><span class="num">HW 10 · TEXTURES</span><h3>Vinyl Record</h3><p>A spinning record with groove shading, a tonearm, and floating graphics.</p><span class="open">Open scene ↗</span></a>
+      </div>
+    </main>
+    <footer>Computer Graphics · Yutong Liu</footer>
+  </div>
+</body>
+</html>

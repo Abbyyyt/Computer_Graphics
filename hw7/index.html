@@ -1,0 +1,243 @@
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{margin:0;overflow-x:hidden;background:#000}canvas{display:block;width:min(100vw,800px);height:auto;margin:auto}</style>
+<body bgcolor=black>
+<center>
+    <p style="color:white; font-family:sans-serif; margin:10px;">
+  🕸️ Drag the spider up and down AND rotate left and right 🕸️
+</p>
+<p style="color:orange; font-family:sans-serif; margin:10px; font-size:24px;">
+  Happy Halloween!🎃
+</p>
+    <canvas id=canvas width=800 height=800></canvas>
+<script src=webgl.js></script>
+<script>
+
+function Scene() {
+
+let ball = Shape.sphereMesh(20,10);
+let tube = Shape.tubeMesh(20);
+
+this.vertexShader = Shader.defaultVertexShader;
+this.fragmentShader = Shader.defaultFragmentShader;
+
+autodraw = false;
+
+let M = new Matrix();
+
+// Spring system from scene7
+let spring = new Spring();
+spring.setMass(1.0);
+spring.setDamping(0.3);
+
+let spiderY = 0;
+let targetY = 0;
+let force = 0;
+let dragOffsetY = 0;
+
+let spin = 0;
+
+// Mouse interaction to control spider position and rotation
+mouse.drag = (x,y) => {
+   if (mouse.isDown) {
+      if (Math.abs(mouse.y - spiderY) < 0.3) {
+         targetY = Math.max(-1.5, Math.min(0.5, mouse.y - dragOffsetY));
+      }
+   }
+   spin += x;
+};
+
+mouse.down = () => {
+   dragOffsetY = mouse.y - spiderY;
+};
+
+mouse.up = () => {
+   force = targetY;
+};
+
+let draw = (mesh, matrix, color) => {
+   let m = mxm(perspective(0,0,-.5),
+           mxm(turnY(spin),
+           mxm(scale(.7),
+               matrix ?? M.get())));
+   
+   setUniform('Matrix4fv', 'uMF', false, m);
+   setUniform('Matrix4fv', 'uMI', false, inverse(m));
+   setUniform('3fv', 'uColor', color ?? [1,1,1]);
+   
+   drawMesh(mesh);
+   return this;
+}
+
+// Draw silk thread segment
+let drawSilk = (startY, endY) => {
+   let segments = 20;
+   let dy = (endY - startY) / segments;
+   
+   for (let i = 0; i < segments; i++) {
+      let y1 = startY + dy * i;
+      let y2 = startY + dy * (i + 1);
+      
+      M.push();
+         let midY = (y1 + y2) / 2;
+         M.move(0, midY, 0).turnX(Math.PI/2);
+         draw(tube, mxm(M.get(), scale(0.005, 0.005, dy/2)), [1,1,1]);
+      M.pop();
+   }
+}
+
+// Spider leg data structure, 8 legs with 4 joints each
+let legs = [];
+for (let i = 0; i < 8; i++) {
+   legs.push({
+      j0: [0,0,0],
+      j1: [0,0,0],
+      j2: [0,0,0],
+      j3: [0,0,0]
+   });
+}
+
+// Draw leg with 4 joints and 3 bones using tube/sphere meshes
+let drawLeg = (j0, j1, j2, j3, color) => {
+   draw(ball, mxm(move(j0), scale(0.02)), color);
+   draw(ball, mxm(move(j1), scale(0.018)), color);
+   draw(ball, mxm(move(j2), scale(0.015)), color);
+   draw(ball, mxm(move(j3), scale(0.01)), color);
+   
+   let D1 = subtract(j1, j0);
+   draw(tube, mxm(move(mix(j0, j1, 0.5)),
+              mxm(aim(D1), scale(0.01, 0.01, norm(D1)/2))), color);
+   
+   let D2 = subtract(j2, j1);
+   draw(tube, mxm(move(mix(j1, j2, 0.5)),
+              mxm(aim(D2), scale(0.009, 0.009, norm(D2)/2))), color);
+   
+   let D3 = subtract(j3, j2);
+   draw(tube, mxm(move(mix(j2, j3, 0.5)),
+              mxm(aim(D3), scale(0.008, 0.008, norm(D3)/2))), color);
+}
+
+this.update = () => {
+   let time = Date.now() / 1000;
+   
+   // Spring dynamics
+   if (mouse.isDown) {
+      spiderY = targetY;
+   } else {
+      spring.setForce(force);
+      spring.update(0.03);
+      spiderY = spring.getPosition();
+      force *= 0.9;
+   }
+   
+   let bodyPos = [0, spiderY, 0];
+   
+   draw(ball, mxm(move(0, 1.2, 0), scale(0.03)), [0.5, 0.5, 0.5]);
+   
+   drawSilk(1.2, spiderY);
+   
+   M.push().move(bodyPos).turnY(spin);
+      
+      draw(ball, mxm(M.get(), scale(0.14, 0.18, 0.15)), [0.1, 0.1, 0.1]);
+      
+      M.push().move(0, 0.15, 0);
+         draw(ball, mxm(M.get(), scale(0.1, 0.12, 0.1)), [0.15, 0.15, 0.15]);
+         
+         draw(ball, mxm(M.get(), mxm(move(-0.04, 0.05, 0.08), scale(0.02))), [1,0,0]);
+         draw(ball, mxm(M.get(), mxm(move(0.04, 0.05, 0.08), scale(0.02))), [1,0,0]);
+      M.pop();
+      
+      // Inverse kinematics applied twice per leg
+      let legStride = 0.3;
+      let legRate = 2.0;
+      let legSway = 1.2;
+      
+      let legAngles = [
+         0,
+         Math.PI * 0.15,
+         -Math.PI * 0.15,
+         Math.PI * 0.3,
+         Math.PI,
+         Math.PI + Math.PI * 0.15,
+         Math.PI - Math.PI * 0.15,
+         Math.PI + Math.PI * 0.3
+      ];
+      
+      for (let i = 0; i < 8; i++) {
+         let theta = legRate * time + i * (Math.PI / 4);
+         
+         let c = Math.cos(theta) * 0.2;
+         let s = Math.sin(theta) * 0.5 + 0.5;
+         
+         let side = i < 4 ? 1 : -1;
+         let angle = legAngles[i];
+         
+         // joint at body
+         let j0_offset = [
+            Math.cos(angle) * 0.1,
+            0.05 - 0.04 * s * legSway,
+            Math.sin(angle) * side * 0.12
+         ];
+         legs[i].j0 = add(bodyPos, j0_offset);
+
+         // mid-leg target
+         let reachRadius = legStride;
+         let middleTarget = [
+            Math.cos(angle) * reachRadius,
+            spiderY - 0.2,
+            Math.sin(angle) * side * reachRadius
+         ];
+         
+         middleTarget[0] -= Math.cos(angle) * legStride * 0.3 * c;
+         middleTarget[2] += Math.sin(angle) * side * legStride * 0.3 * c;
+
+         // foot position
+         legs[i].j3 = [
+            Math.cos(angle) * (legStride * 1.2),
+            spiderY - 0.3 + (0.1 - 0.15 * s),
+            Math.sin(angle) * side * (legStride * 1.2)
+         ];
+         
+         legs[i].j3[1] += 0.05 * Math.sin(theta) * legSway;
+         
+         // First IK chain: j0 -> j1 -> middleTarget
+         let seg1 = 0.1;
+         let seg2 = 0.15;
+         
+         let j1_result = ik(
+            legs[i].j0,
+            seg1, seg2,
+            middleTarget,
+            [0, -1, 0]
+         );
+         
+         legs[i].j1 = j1_result;
+         
+         // Second IK chain: middleTarget -> j2 -> j3
+         let seg3 = 0.18;
+         let seg4 = 0.25;
+         
+         let j2_result = ik(
+            middleTarget,
+            seg3, seg4,
+            legs[i].j3,
+            [0, 1, 0]
+         );
+         
+         legs[i].j2 = j2_result;
+         
+         let legColor = [0.2, 0.15, 0.1];
+         drawLeg(
+            legs[i].j0,
+            legs[i].j1,
+            legs[i].j2,
+            legs[i].j3,
+            legColor
+         );
+      }
+   M.pop();
+}
+
+}
+
+gl_start(canvas, new Scene());
+</script>

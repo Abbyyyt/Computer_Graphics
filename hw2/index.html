@@ -1,0 +1,188 @@
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{margin:0;overflow-x:hidden;background:#000}canvas{display:block;width:min(100vw,800px);height:auto;margin:auto}</style>
+
+<body bgcolor=black>
+<center>
+  <p id="instruction" style="color:white; font-family:sans-serif; margin:10px; position:absolute; top:100px; left:48%; transform:translateX(-50%);">
+    💧 Click on the pond to create ripples! 💧
+  </p>
+  <canvas id=canvas width=800 height=800></canvas>
+</center>
+<script src=webgl.js></script>
+<script>
+
+/********************************************
+
+Ray-traced water ripple pond made of spheres.
+Click the canvas to create a new ripple wave
+that expands outward as concentric circles.
+
+*********************************************/
+
+function Scene() {
+
+let NS = 289;
+let NL = 3; 
+let NWAVES = 5;
+
+this.vertexShader = `\
+#version 300 es
+in  vec3 aPos;
+out vec3 vPos;
+void main() {
+   gl_Position = vec4(aPos, 1.);
+   vPos = aPos;
+}`;
+
+this.fragmentShader = `\
+#version 300 es
+precision highp float;
+
+uniform float uTime;
+uniform vec3 uViewPoint;
+
+
+uniform vec4 uS[`+NS+`];
+// uniform vec3 uC[`+NS+`];
+uniform vec3 uL[`+NL+`];
+uniform vec3 uLC[`+NL+`];
+uniform vec3 uWaves[`+NWAVES+`]; // (x,y,startTime)
+
+in  vec3 vPos;
+out vec4 fragColor;
+
+vec2 raySphere(vec3 V, vec3 W, vec4 S) {
+   V -= S.xyz;
+   float b = dot(V, W);
+   float d = b * b - dot(V, V) + S.w * S.w;
+   if (d < 0.) return vec2(1001.,1000.);
+   return vec2(-b - sqrt(d), -b + sqrt(d));
+}
+
+bool inShadow(vec3 P, vec3 L) {
+   for (int i = 0 ; i < `+NS+` ; i++) {
+      vec2 tt = raySphere(P, L, uS[i]);
+      if (tt.x < tt.y && tt.x > 0.)
+         return true;
+   }
+   return false;
+}
+
+vec3 shadeSphere(vec4 S, vec3 P, vec3 C) {
+   vec3 N = (P - S.xyz) / S.w;
+   vec3 shade = vec3(.1);
+   for (int l = 0 ; l < `+NL+` ; l++)
+      if (! inShadow(P, uL[l]))
+         shade += uLC[l] * max(0., dot(N, uL[l]));
+   return C * shade;
+}
+
+void main() {
+   vec4 F = vec4(0.);
+   vec3 V = uViewPoint;
+   vec3 W = normalize(vPos-V);
+   float t = 100.;
+
+   for (int i = 0 ; i < `+NS+` ; i++) {
+      vec4 S = uS[i];
+
+    // ===== Water ripple height offset =====
+      float zOffset = 0.0;
+      for (int w = 0; w < `+NWAVES+`; w++) {
+         if (uWaves[w].x < 900.0) {
+            float r = distance(S.xy, uWaves[w].xy);
+            float dt = uTime - uWaves[w].z;
+            if (dt > 0.0) {
+               zOffset += 0.1 * sin(10.0 * r - 3.0 * dt) * exp(-0.3 * dt);
+            }
+         }
+      }
+      S.z += zOffset;
+      // ======================
+
+      vec2 tt = raySphere(V, W, S);
+      if (tt.x < tt.y && tt.x > 0. && tt.x < t) {
+         t = tt.x;
+         vec3 P = V + t * W;
+         // Dynamic color based on height offset
+         float tColor = clamp(zOffset * 5.0 + 0.9, 0.0, 1.0);
+         vec3 deep    = vec3(0.0, 0.1, 0.3); 
+         vec3 shallow = vec3(0.3, 0.6, 1.0); 
+         vec3 dynamicColor = mix(deep, shallow, tColor);
+
+         F = vec4(shadeSphere(S, P, dynamicColor), 1.0);
+      }
+   }
+
+   fragColor = vec4(sqrt(F.rgb), F.a);
+}`;
+
+let startTime = Date.now()/1000;
+let waves = []; // Store wave sources {x, y, time}
+
+// Mouse click -> new wave source
+canvas.addEventListener('click', e => {
+let rect = canvas.getBoundingClientRect(); // Get the position of the canvas on the page
+   let x = (e.clientX - rect.left) / rect.width * 2 - 1;// normalize to -1 to +1
+   let y = (rect.bottom - e.clientY) / rect.height * 2 - 1;
+   waves.push({x: x, y: y, time: Date.now()/1000 - startTime});
+   if (waves.length > 5) waves.shift(); // Keep only the latest 5 waves
+});
+
+let normalize = v => {
+   let s = Math.sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
+   return [ v[0]/s, v[1]/s, v[2]/s ];
+}
+
+this.update = viewPoint => {
+   let time = Date.now()/1000 - startTime;
+   setUniform('1f', 'uTime', time);
+   setUniform('3fv', 'uViewPoint', viewPoint);
+
+// ====== Generate pond grid ======
+   let spheres = [];
+   let colors = [];
+   let gridN = 17;
+   let spacing = 0.06;
+   for (let i = 0; i < gridN; i++) {
+      for (let j = 0; j < gridN; j++) {
+         let x = (i - gridN/2) * spacing;
+         let y = (j - gridN/2) * spacing;
+         let z = 0;
+         let r = 0.03;
+         spheres.push(x,y,z,r);
+         //colors.push(0.3,0.5,1.0);
+      }
+   }
+   setUniform('4fv', 'uS', spheres);
+   //setUniform('3fv', 'uC', colors);
+   // ==========================
+
+   setUniform('3fv', 'uL', [
+      normalize([1,1,1]),
+      normalize([-1,-1,-.5]),
+      normalize([0,-1,0])
+   ].flat());
+
+   setUniform('3fv', 'uLC', [
+      .5,.7,1,
+      .2,.15,.1,
+      0,.1,.7
+   ]);
+
+   // Pass wave data to shader
+   let arr = [];
+   for (let i = 0; i < 5; i++) {
+      if (i < waves.length) {
+         arr.push(waves[i].x, waves[i].y, waves[i].time);
+      } else {
+         arr.push(999,999,0); // Dummy values for unused waves
+      }
+   }
+   setUniform('3fv', 'uWaves', arr);
+}
+
+}
+
+gl_start(canvas, new Scene());
+</script>

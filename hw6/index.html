@@ -1,0 +1,255 @@
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{margin:0;overflow-x:hidden;background:#000}canvas{display:block;width:min(100vw,800px);height:auto;margin:auto}</style>
+<body bgcolor=black>
+<center><canvas id=canvas width=800 height=800></canvas>
+<script src=webgl.js></script>
+<script src=teapotData.js></script> <script>
+
+// UTAH TEAPOT ANIMATION
+
+function Scene() {
+
+    let parametric = (f,nu,nv,other) => {
+       let V = [];
+       for (let j = 0 ; j < nv ; j++) {
+          for (let i = 0 ; i <= nu ; i++) {
+             V.push(f(i/nu,j/nv,other));
+             V.push(f(i/nu,(j+1)/nv,other));
+          }
+          V.push(f(1,(j+1)/nv,other));
+          V.push(f(0,(j+1)/nv,other));
+       }
+       return V.flat();
+    }
+
+    // BUILD ONE BEZIER PATCH
+    let bezierPatch = (nu,nv,patch) => parametric((u,v,patch)=>{
+       let BX = patch[0], BY = patch[1], BZ = patch[2];
+       let M = [ [-1,3,-3,1],[3,-6,3,0],[-3,3,0,0],[1,0,0,0] ];
+       let T = (a,t) => a[0]*t*t*t + a[1]*t*t + a[2]*t + a[3];
+       let Vi = (V,i,t) => V[i] * T(M[i],t);
+       let C = (V,t) => Vi(V,0,t)+Vi(V,1,t)+Vi(V,2,t)+Vi(V,3,t);
+       let bezier = (u,v) => {
+          let Xu = [], Yu = [], Zu = [];
+          for (let i = 0 ; i < 16 ; i += 4) {
+             Xu.push(C(BX.slice(i,i+4), u));
+             Yu.push(C(BY.slice(i,i+4), u));
+             Zu.push(C(BZ.slice(i,i+4), u));
+          }
+          return [ C(Xu,v), C(Yu,v), C(Zu,v) ];
+       }
+       let P = bezier(u,v),
+           N = normalize(cross(subtract(bezier(u+.001,v),P),
+                               subtract(bezier(u,v+.001),P)));
+       return [ P[0],P[1],P[2], N[0],N[1],N[2] ];
+    },nu,nv,patch);
+
+    // EVALUATE BEZIER SPLINE
+    let evalBezier = (t, BX, BY) => {
+       let nk = (BX.length-1) / 3;
+       let M = [ [-1,3,-3,1],[3,-6,3,0],[-3,3,0,0],[1,0,0,0] ];
+       let T = (a,t) => a[0]*t*t*t + a[1]*t*t + a[2]*t + a[3];
+       let Vi = (V,i,t) => V[i] * T(M[i],t);
+       let C = (V,t) => Vi(V,0,t)+Vi(V,1,t)+Vi(V,2,t)+Vi(V,3,t);
+       let n = nk * t - .001 >> 0;
+       let f = nk * t - n;
+       return [ C(BX.slice(3*n), f), C(BY.slice(3*n), f) ];
+    }
+    
+    // LID BOUNCING ANIMATION PATH
+    _.AnimX = [ 0, 0, 0, 0 ];
+    _.AnimY = [ 0, 0.8, 0.8, 0 ];
+    
+    // TEAPOT TILTING MOTION PATH
+    _.TeapotMoveX = [ 0, -0.6, -1, -0.8, -0.6, -0.3, 0 ];
+    _.TeapotMoveY = [ 0,  0.8,  1.2,  1.2,  0.8,  0.4, 0 ];
+
+    // BUILD MESH FOR EACH TEAPOT PATCH
+    let patches = [];
+    for (let n = 0; n < 28; n++) {
+       let D = teapotData.slice(48*n, 48*n + 48);
+       let X = [], Y = [], Z = [];
+       for (let i = 0; i < 16; i++) {
+         X.push(D[3*i  ]);
+         Z.push(D[3*i+1]);
+         Y.push(D[3*i+2]);
+       }
+       patches.push({
+          triangle_strip: true,
+          data: new Float32Array(bezierPatch(10,10,[X,Y,Z]))
+       });
+    }
+
+    // VERTEX SHADER
+    this.vertexShader = `\
+    #version 300 es
+    uniform mat4 uMF, uMI;
+    in  vec3 aPos, aNor;
+    out vec3 vPos, vNor, vLocalPos;
+    void main() {
+       vec4 pos = uMF * vec4(aPos, 1.);
+       vec4 nor = vec4(aNor, 0.) * uMI;
+       gl_Position = pos * vec4(1.,1.,-.1,1.);
+       vPos = pos.xyz;
+       vNor = nor.xyz;
+       vLocalPos = aPos;
+    }`;
+
+    // FRAGMENT SHADER WITH JADE MATERIAL
+    this.fragmentShader = `\
+    #version 300 es
+    precision highp float;
+    uniform vec3 uColor;
+    in  vec3 vPos, vNor, vLocalPos;
+    out vec4 fragColor;
+
+    // Turbulence noise for natural jade texture
+    float turbulence(vec3 P) {
+       float f = 0., s = 1.;
+       for (int i = 0 ; i < 7 ; i++) {
+          f += abs(noise(s * P)) / s;
+          s *= 2.;
+          P = vec3(.866*P.x + .5*P.z, P.y + 100., -.5*P.x + .866*P.z);
+       }
+       return f;
+    }
+
+    // Procedural jade material
+    vec3 jadeTexture(vec3 pos) {
+       vec3 baseColor = vec3(0.88, 0.95, 0.90);
+       vec3 veinColor = vec3(0.60, 0.75, 0.68);
+       
+       float v = turbulence(pos * 1.8) * 0.5;
+       float pattern = noise(pos * 2.5 + vec3(v)) * 0.5 + 0.5;
+       pattern += noise(pos * 6.0) * 0.25;
+       pattern = clamp(pattern, 0.0, 1.0);
+       pattern = pow(pattern, 0.8);
+       
+       vec3 color = mix(baseColor, veinColor, pattern * 0.45);
+       color += vec3(noise(pos * 12.0) * 0.03);
+       
+       return color;
+    }
+
+    void main() {
+       vec3 nor = normalize(vNor);
+       
+       vec3 light1 = normalize(vec3(1.0, 1.0, 0.8));
+       vec3 light2 = normalize(vec3(-0.5, 0.3, -0.5));
+       
+       vec3 textureColor = jadeTexture(vLocalPos * 2.0);
+       
+       vec3 ambient = textureColor * 0.3;
+       
+       float diff1 = max(0.0, dot(nor, light1));
+       vec3 diffuse1 = textureColor * diff1 * 0.6;
+       
+       float diff2 = max(0.0, dot(nor, light2));
+       vec3 diffuse2 = textureColor * diff2 * 0.2;
+       
+       vec3 viewDir = vec3(0.0, 0.0, 1.0);
+       vec3 reflectDir1 = reflect(-light1, nor);
+       float spec1 = pow(max(0.0, dot(viewDir, reflectDir1)), 32.0);
+       vec3 specular = vec3(1.0, 1.0, 0.95) * spec1 * 0.4;
+       
+       float subsurface = pow(1.0 - abs(dot(nor, viewDir)), 2.0) * 0.15;
+       vec3 subsurfaceColor = vec3(0.7, 0.85, 0.8) * subsurface;
+       
+       vec3 finalColor = ambient + diffuse1 + diffuse2 + specular + subsurfaceColor;
+       
+       fragColor = vec4(finalColor, 1.0);
+    }`;
+    
+    autodraw = false;
+
+    
+    let drawMeshAt = (mesh, m, n) => {
+       let isMulticolored = false; 
+       if (isMulticolored) {
+          let c = [ .1 + .5 * Math.sin(10 * n),
+                    .1 + .5 * Math.sin(11 * n),
+                    .1 + .5 * Math.sin(12 * n) ];
+          setUniform('3fv', 'uColor', c);
+       } else {
+          setUniform('3fv', 'uColor', [1,1,1]);
+       }
+       setUniform('Matrix4fv', 'uMF', false, m);
+       setUniform('Matrix4fv', 'uMI', false, inverse(m));
+       drawMesh(mesh);
+    }
+    let startTime = Date.now() / 1000;
+
+    // ANIMATION UPDATE
+    this.update = () => {
+       let time = Date.now() / 1000 - startTime;
+       let t = (time * 0.5) % 1;
+       
+       let lidHeight = 0;
+       let tiltAmount = 0;
+       
+       if (t < 0.6) {
+          // PHASE 1: LID BOUNCING
+          let jumpT = t / 0.6;
+          let p = evalBezier(jumpT, _.AnimX, _.AnimY);
+          
+          let parabolicMotion;
+          if (jumpT < 0.5) {
+             let t_up = jumpT * 2;
+             parabolicMotion = 1 - (1 - t_up) * (1 - t_up);
+          } else {
+             let t_down = (jumpT - 0.5) * 2;
+             parabolicMotion = 1 - t_down * t_down;
+          }
+          
+          lidHeight = p[1] * parabolicMotion;
+          tiltAmount = 0;
+          
+       } else {
+          // PHASE 2: LID CLOSED, TEAPOT TILTS AND POURS
+          let tiltT = (t - 0.6) / 0.4;
+          lidHeight = 0;
+          
+          let smooth = tiltT * tiltT * (3 - 2 * tiltT);
+
+          tiltAmount = -Math.sin(smooth * Math.PI) * 0.5;
+       }
+       
+       // Calculate teapot movement during pouring
+       let teapotPos = [0, 0];
+       if (t >= 0.6) {
+          let moveT = (t - 0.6) / 0.4;
+          teapotPos = evalBezier(moveT, _.TeapotMoveX, _.TeapotMoveY);
+       }
+       
+       // Global transform: perspective -> scale -> move -> tilt -> orient
+       let m = mxm(perspective(0,0,-.05), 
+                   mxm(scale(.25),
+                   mxm(move(teapotPos[0], -2.4 + teapotPos[1], 0),
+                   mxm(turnZ(tiltAmount),
+                   mxm(turnX(-Math.PI/2),
+                       turnX(_.phi??0))))))
+       
+       // Render all patches
+       for (let i = 0 ; i < patches.length ; i++) {
+          
+          let patchMatrix = m;
+          
+          // Lid and handle patches: 0-3, 20-27
+          let isLidOrHandle = (i >= 0 && i <= 3) || (i >= 20 && i <= 27);
+          
+          if (isLidOrHandle) {
+             patchMatrix = mxm(perspective(0,0,-.05), 
+                           mxm(scale(.25),
+                           mxm(move(teapotPos[0], -2.4 + teapotPos[1], 0),
+                           mxm(turnZ(tiltAmount),
+                           mxm(turnX(-Math.PI/2),
+                           mxm(turnX(_.phi??0),
+                               move(0, 0, lidHeight)))))))
+          }
+          
+          drawMeshAt(patches[i], patchMatrix, i / patches.length);
+       }
+    }
+}
+gl_start(canvas, new Scene());
+</script>

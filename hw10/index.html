@@ -1,0 +1,227 @@
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{margin:0;overflow-x:hidden;background:#000}canvas{display:block;width:min(100vw,800px);height:auto;margin:auto}</style>
+<body bgcolor=black>
+<center><canvas id=canvas width=800 height=800></canvas>
+<script src=webgl.js></script>
+<script>
+
+function Scene() {
+
+	// scene1: vertex shader
+	this.vertexShader = `#version 300 es
+		uniform mat4 uMF, uMI;
+		in vec3 aPos, aNor;
+		in vec2 aUV;
+		out vec3 vPos, vNor;
+		out vec2 vUV;
+		void main() {
+			vec4 pos = uMF * vec4(aPos, 1.0);
+			vec4 nor = vec4(aNor, 0.0) * uMI;
+			gl_Position = pos * vec4(1.,1.,-.1,1.);
+			vPos = pos.xyz;
+			vNor = nor.xyz;
+			vUV  = aUV;
+		}
+	`;
+
+	this.fragmentShader = `#version 300 es
+		precision highp float;
+		in vec3 vPos, vNor;
+		in vec2 vUV;
+		out vec4 fragColor;
+		uniform vec3 uColor;
+		uniform float uMaterial;
+		uniform sampler2D uSampler[3];
+    
+		// scene3: bump mapping
+		vec3 grooveNormal(vec2 uv) {
+			vec2 d = uv - vec2(0.5);
+			float r = length(d);
+			float grooveAmp   = 0.002;      
+			float grooveFreq  = 900.0;      
+			float h    = grooveAmp * sin(grooveFreq * r);
+			float dhdr = grooveAmp * grooveFreq * cos(grooveFreq * r);
+			vec2 radialDir = r > 0.0001 ? normalize(d) : vec2(0.0, 0.0);
+			vec3 n = normalize(vec3(-radialDir * dhdr * 0.25, 1.0));
+			return n;
+		}
+    
+		void main() {
+			vec3 L1 = normalize(vec3(0.6, 0.4, 0.7));
+			vec3 L2 = normalize(vec3(-0.6, 0.3, 0.5));
+			vec3 V  = normalize(vec3(0.0, 0.0, 1.0));
+
+			if (uMaterial < 0.5) {
+				float r = length(vUV - vec2(0.5));
+				float labelRadius = 0.35;
+				float isLabel = step(r, labelRadius);
+				vec3 N = mix(grooveNormal(vUV), normalize(vNor), isLabel);
+				float diff = 0.08 + max(0.0, dot(N, L1)) + max(0.0, dot(N, L2))*0.6;
+				float shininess = mix(12.0, 96.0, 1.0 - isLabel);
+				float specStrength = mix(0.15, 0.65, 1.0 - isLabel);
+				vec3 H1 = normalize(L1 + V);
+				vec3 H2 = normalize(L2 + V);
+				float spec = pow(max(0.0, dot(N, H1)), shininess) + pow(max(0.0, dot(N, H2)), shininess)*0.5;
+				spec *= specStrength;
+				float ringBrightness = 0.35 + 0.15 * sin(40.0 * r);
+				vec3 ringColor = uColor * ringBrightness;
+				vec3 baseColor = mix(ringColor, texture(uSampler[0], vec2(-vUV.x, 1. - vUV.y)).rgb, isLabel);
+				vec3 color = baseColor * diff + spec * vec3(1.0);
+				fragColor = vec4(color, 1.0);
+			}
+			else if (uMaterial < 1.5) {
+				// metal (scene2)
+				vec3 N = normalize(vNor);
+				float diff = 0.12 + max(0.0, dot(N, L1)) + max(0.0, dot(N, L2))*0.7;
+				float shininess = 64.0;
+				float specStrength = 0.7;
+				vec3 H1 = normalize(L1 + V);
+				vec3 H2 = normalize(L2 + V);
+				float spec = pow(max(0.0, dot(N, H1)), shininess) + pow(max(0.0, dot(N, H2)), shininess)*0.6;
+				spec *= specStrength;
+				vec3 color = uColor * diff + spec * vec3(1.0);
+				fragColor = vec4(color, 1.0);
+			}
+			else {
+				// logos (scene4 + scene5)
+				vec3 N = normalize(vNor);
+				float diff = .15 + max(0., dot(N,L1)) + max(0., dot(N,L2))*.5;
+				vec4 tex = texture(uSampler[2], vec2(vUV.x, 1. - vUV.y));
+				float a = tex.a;
+				float shininess = 24.;
+				vec3 H1 = normalize(L1 + V);
+				vec3 H2 = normalize(L2 + V);
+				float spec = pow(max(0., dot(N,H1)), shininess)*0.2 + pow(max(0., dot(N,H2)), shininess)*0.1;
+				vec3 color = (tex.rgb * uColor) * diff + spec;
+				fragColor = vec4(color, a*0.8);
+			}
+		}
+	`;
+
+	// disc and tonearm parametric mesh
+	let createDisc = (radialSegments, ringSegments) => {
+		let V = [];
+		for (let j = 0; j < ringSegments; j++) {
+			let v0 = j / ringSegments;
+			let v1 = (j + 1) / ringSegments;
+			for (let i = 0; i <= radialSegments; i++) {
+				let u = i / radialSegments;
+				let theta = 2 * Math.PI * u;
+				let addVertex = r => {
+					let x = r * Math.cos(theta);
+					let y = r * Math.sin(theta);
+					let U = 0.5 - x * 0.5;
+					let Vv = 0.5 + y * 0.5;
+					return [x, y, 0, 0, 0, 1, U, Vv];
+				};
+				V.push(addVertex(v0));
+				V.push(addVertex(v1));
+			}
+			V.push(0, 0, 0, 0, 0, 1, 1, 0.5);
+			V.push(0, 0, 0, 0, 0, 1, 0, 0.5);
+		}
+		return V.flat();
+	};
+
+	let discMesh = {
+		triangle_strip: true,
+		data: new Float32Array(createDisc(160, 80))
+	};
+
+	let tubeMesh = Shape.tubeMesh(48);
+	let cubeMesh = Shape.cubeMesh();
+	let sphereMesh = Shape.sphereMesh(20, 12);
+
+	// scene5: quad mesh
+	let logoQuad = {
+		triangle_strip: true,
+		data: new Float32Array([
+			-0.5,-0.5,0, 0,0,1, 0,0,
+			 0.5,-0.5,0, 0,0,1, 1,0,
+			-0.5, 0.5,0, 0,0,1, 0,1,
+			 0.5, 0.5,0, 0,0,1, 1,1,
+		])
+	};
+
+	// scene5: procedural positions
+	const LOGO_COUNT = 10; 
+
+	let isFirstTime = true;
+
+	this.update = () => {
+		if (isFirstTime) {
+			// texture loading
+			addTexture(0, 'fddm12.png');
+			addTexture(2, 'logo.png');
+			setUniform('1iv', 'uSampler', [0, 1, 2]);
+			vertexMap(['aPos', 3, 'aNor', 3, 'aUV', 2]);
+			// scene4: alpha blending
+			gl.enable(gl.BLEND);
+			gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+			isFirstTime = false;
+		}
+
+		let time = Date.now() / 1000;
+		setUniform('1f', 'uMaterial', 0.0);
+		vertexMap(['aPos', 3, 'aNor', 3, 'aUV', 2]);
+		let model = mxm(turnZ(time * 0.4), scale(0.7));
+		drawObj(discMesh, model, [0.05, 0.05, 0.05]);
+
+		setUniform('1f', 'uMaterial', 1.0);
+		vertexMap(['aPos', 3, 'aNor', 3]);
+		let metal = [0.82, 0.82, 0.85];
+
+		let baseR = 0.035, baseH = 0.25;
+		let basePos = [0.6, -0.4, 0.0];
+		let baseM = mxm(move(basePos), mxm(move(0,0, baseH/2), scale(baseR, baseR, baseH/2)));
+		drawObj(tubeMesh, baseM, metal);
+
+		let pivotPos = [basePos[0], basePos[1], baseH];
+		let pivotM = mxm(move(pivotPos), scale(0.04));
+		drawObj(sphereMesh, pivotM, metal);
+
+		let discR = 0.7; 
+		let tipR = 0.72 * discR;
+		let tipAng = 0.5; 
+		let tipPos = [tipR * Math.cos(tipAng), tipR * Math.sin(tipAng), 0.02];
+
+		let dir = subtract(tipPos, pivotPos);
+		let len = norm(dir);
+		let armR = 0.01;
+		let armM = mxm(move(pivotPos), mxm(aim(dir), mxm(move(0,0, len/2), scale(armR, armR, len/2))));
+		drawObj(tubeMesh, armM, metal);
+
+		let headM = mxm(move(tipPos), mxm(aim(dir), scale(0.03, 0.02, 0.05)));
+		drawObj(cubeMesh, headM, metal);
+
+		let needleM = mxm(move(tipPos), scale(0.008));
+		drawObj(sphereMesh, needleM, [0.95, 0.95, 0.98]);
+
+		// scene5: sorted sprites
+		let P = [];
+		for (let i = 0; i < LOGO_COUNT; i++) {
+			float_i = i + 0.5;
+			let a = 2.5;
+			let timeNoise = time * 0.25;
+			let px = a * noise(10.5, float_i, timeNoise);
+			let py = a * noise(30.5, float_i, timeNoise*1.1);
+			let pz =      noise(50.5, float_i, timeNoise*1.2);
+			P.push({i:i, p:[px, py, pz]});
+		}
+		P.sort((a,b)=> a.p[2] - b.p[2]);
+		setUniform('1f','uMaterial',2.0);
+		vertexMap(['aPos',3,'aNor',3,'aUV',2]);
+		for (let k=0; k<P.length; k++) {
+			let n = P[k].i;
+			let s = 0.18 + 0.07 * Math.sin(n);
+			let rot = time*0.3 + n;
+			let mLogo = mxm(move(P[k].p), mxm(turnZ(rot), scale(s)));
+			drawObj(logoQuad, mLogo, [1,1,1]);
+		}
+	};
+}
+
+gl_start(canvas, new Scene());
+</script>
+</center>
+</body>

@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<head>
+<meta charset="UTF-8">
+<title>Cyberpunk City</title>
+<style>
+    body { margin: 0; overflow: hidden; background: #000; font-family: 'Courier New', monospace; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+    #ui {
+        position: absolute; top: 20px; left: 20px;
+        color: #fff; text-shadow: 0 0 5px currentColor;
+        pointer-events: auto; 
+        z-index: 10;
+        background: rgba(0, 5, 20, 0.8);
+        padding: 20px;
+        border-left: 3px solid currentColor;
+        width: 250px;
+    }
+    h1 { margin: 0 0 10px 0; font-size: 20px; letter-spacing: 2px; }
+    p { margin: 5px 0; font-size: 12px; color: #ccc; }
+    .key { color: #fff; font-weight: bold; text-decoration: underline; }
+    
+    .control-group { margin-top: 15px; border-top: 1px solid #335; padding-top: 10px; }
+    .control { display: flex; flex-direction: column; margin-bottom: 10px; }
+    .control label { font-size: 12px; color: #acf; margin-bottom: 5px; display: flex; justify-content: space-between; }
+    .control input[type=range] { width: 100%; cursor: pointer; accent-color: #0ff; }
+</style>
+</head>
+<body>
+
+<div id="ui">
+    <h1 id="title">CYBERPUNK CITY</h1>
+    <p>-------------------------</p>
+   <p>Current Hue: <span id="hue-val">AUTO</span></p>
+    
+    <div class="control-group">
+        <div class="control">
+            <label>Building Density </label>
+            <input type="range" id="slider-density" min="0" max="100" value="60">
+        </div>
+        <div class="control">
+            <label>Building Height </label>
+            <input type="range" id="slider-height" min="10" max="150" value="60">
+        </div>
+        <div class="control">
+            <label>City Awakeness </label>
+            <input type="range" id="slider-awakeness" min="0" max="100" value="70">
+        </div>
+    </div>
+
+    <p style="margin-top: 15px; font-size: 10px; color: #68a;">
+        [W/S/A/D] Move [Q/E] Up/Down</div> &nbsp; [Mouse] Look
+    </p>
+</div>
+
+<canvas id="canvas"></canvas>
+
+
+<!-- 1. MATH & UTILS -->
+<script src=webgl.js></script>
+
+
+<!-- 3. SCENE DEFINITION -->
+<script>
+function Matrix() {
+   let stack = [ identity() ];
+   let top = 0;
+   this.push = () => { stack[top+1] = stack[top].slice(); top++; return this; }
+   this.pop  = () => { if(top>0) top--; return this; }
+   this.get  = () => stack[top];
+   this.identity= () => { stack[top] = identity(); return this; }
+   this.move    = (x,y,z) => { stack[top] = mxm(stack[top], move(x,y,z)); return this; }
+   this.scale   = (x,y,z) => { stack[top] = mxm(stack[top], scale(x,y,z)); return this; }
+   this.rotateY = a       => { stack[top] = mxm(stack[top], turnY(a));    return this; }
+   this.rotateX = a       => { stack[top] = mxm(stack[top], turnX(a));    return this; }
+}
+
+function Scene() {
+   this.vertexShader = `#version 300 es
+      uniform mat4 uMF, uMI, uProj, uView;
+      in vec3 aPos, aNor; in vec2 aUV;
+      out vec3 vPos, vNor; out vec2 vUV; out float vDist;
+      void main() {
+         vec4 wPos = uMF * vec4(aPos, 1.);
+         vPos = wPos.xyz;
+         vNor = (uMF * vec4(aNor, 0.)).xyz;
+         vUV = aUV;
+         vec4 vPos4 = uView * wPos;
+         vDist = -vPos4.z;
+         gl_Position = uProj * vPos4;
+      }
+   `;
+
+   this.fragmentShader = `#version 300 es
+      precision highp float;
+      in vec3 vPos, vNor; in vec2 vUV; in float vDist;
+      out vec4 fragColor;
+      uniform vec3 uColor; uniform float uTime; uniform int uMode;
+      uniform float uAwakeness;
+      uniform mat4 uMF;
+
+      float random(vec2 st) { return fract(sin(dot(st.xy, vec2(12.9898,78.233))) * 43758.5453123); }
+
+      void main() {
+         vec3 col = vec3(0.);
+         vec3 N = normalize(vNor);
+         
+         vec3 skyBlue = vec3(0.0, 0.05, 0.15);
+
+         if (uMode == 0) {
+            col = vec3(0.002); 
+
+            float s = 4.0;
+            vec2 grid = vPos.xy * s;
+            if (abs(N.y) > 0.9) grid = vPos.xz * s; 
+            else if (abs(N.x) > 0.9) grid = vPos.zy * s; 
+            
+            vec2 id = floor(grid);
+            vec2 uv = fract(grid);
+            
+            vec2 buildingID = vec2(uMF[3][0], uMF[3][2]);
+            float bR = random(buildingID);
+
+            if (abs(N.y) < 0.9) { 
+               float r = random(id);
+               float isOccupied = step(1.0 - uAwakeness, r);
+               
+               float pulse = 0.8 + 0.2 * sin(uTime * (0.5 + r) + r*100.0);
+               if (r > 0.99) pulse *= step(0.5, sin(uTime * 20.0));
+
+               float border = 0.15;
+               float win = step(border, uv.x) * step(uv.x, 1.-border) * step(border, uv.y) * step(uv.y, 1.-border);
+               
+               vec3 winCol = uColor;
+               if (random(id + 1.0) > 0.7) winCol = mix(uColor, vec3(0.8, 0.9, 1.0), 0.8); 
+               
+               col += winCol * isOccupied * win * pulse;
+
+               if (bR > 0.7) {
+                   float speed = 1.0 + 2.0 * random(buildingID + 1.0);
+                   float density = 1.0; 
+                   
+                   float wave = sin(vPos.y * density - uTime * speed);
+                   
+                   float ring = smoothstep(0.98, 0.985, wave);
+                   
+                   vec3 ringColor = vec3(1.0, 1.0, 1.0); 
+                   
+                   col += ring * ringColor * 2.0;
+               }
+            } else {
+               col += 0.0;
+            }
+         } 
+         else if (uMode == 1) {
+            vec3 holoBase = mix(uColor, vec3(0.5, 1.0, 1.0), 0.5);
+            float scan = sin(vPos.y * 20.0 - uTime * 3.0) * 0.5 + 0.5;
+            float pulse = 0.8 + 0.2 * sin(uTime * 10.0);
+            col = holoBase * scan * pulse * 2.0; 
+         }
+         else {
+            col = skyBlue * 0.2; 
+         }
+         
+         fragColor = vec4(col, 1.0);
+      }
+   `;
+
+   let cubeMesh = createUnitCube();
+   let groundMesh = transformMesh(createSquare(), mxm(scale(200,200,200), turnX(-Math.PI/2)));
+
+   let buildings = [];
+   
+   const generateCity = () => {
+       buildings = [];
+       let densityVal = document.getElementById('slider-density').value / 100.0;
+       let heightVal = document.getElementById('slider-height').value / 10.0; 
+       
+       for(let x=-40; x<=40; x++) {
+          for(let z=-40; z<=40; z++) {
+             if (Math.random() > densityVal) continue; 
+             
+             let h = 2 + Math.random() * heightVal * 3.0; 
+             
+             let wx = 0.8 + Math.random() * 0.6; 
+             let wz = 0.8 + Math.random() * 0.6; 
+             
+             buildings.push({
+                x: x * 2.5, z: z * 2.5, h: h,
+                wx: wx, wz: wz, 
+                hasHolo: Math.random() > 0.92 && h > 5 
+             });
+          }
+       }
+   };
+
+   generateCity();
+
+   document.getElementById('slider-density').addEventListener('input', generateCity);
+   document.getElementById('slider-height').addEventListener('input', generateCity);
+
+   let cam = { x:0, y:20, z:20, yaw:0, pitch:-0.5, speed: 10 };
+   let keys = {};
+   document.addEventListener('keydown', e=>keys[e.key.toLowerCase()]=true);
+   document.addEventListener('keyup', e=>keys[e.key.toLowerCase()]=false);
+   document.addEventListener('mousemove', e=>{
+       cam.yaw = (e.clientX/window.innerWidth - 0.5) * 5;
+       cam.pitch = (0.5 - e.clientY/window.innerHeight) * 2;
+   });
+
+   let startTime = Date.now();
+
+   this.update = () => {
+      let time = (Date.now() - startTime) / 1000;
+      let gl = window.gl;
+      
+      gl.clearColor(0.0, 0.05, 0.15, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+      let hue = (cam.yaw / (Math.PI*2)) % 1; 
+      if(hue<0) hue+=1;
+      let rgb = hsv2rgb(hue, 1, 1);
+      
+      let ui = document.getElementById('ui');
+      ui.style.color = `rgb(${rgb[0]*255},${rgb[1]*255},${rgb[2]*255})`;
+      ui.style.textShadow = `0 0 10px rgb(${rgb[0]*255},${rgb[1]*255},${rgb[2]*255})`;
+      document.getElementById('hue-val').innerText = `HUE: ${Math.floor(hue*360)}°`;
+
+      let awakeness = document.getElementById('slider-awakeness').value / 100.0;
+      setUniform('1f', 'uAwakeness', awakeness);
+
+      let s = cam.speed * 0.016; 
+      if (keys['w']) { cam.x -= Math.sin(cam.yaw)*s; cam.z -= Math.cos(cam.yaw)*s; }
+      if (keys['s']) { cam.x += Math.sin(cam.yaw)*s; cam.z += Math.cos(cam.yaw)*s; }
+      if (keys['a']) { cam.x -= Math.cos(cam.yaw)*s; cam.z += Math.sin(cam.yaw)*s; }
+      if (keys['d']) { cam.x += Math.cos(cam.yaw)*s; cam.z -= Math.sin(cam.yaw)*s; }
+      if (keys['q']) cam.y += s;
+      if (keys['e']) cam.y -= s;
+
+      let aspect = canvas.width/canvas.height;
+      let proj = [1/Math.tan(0.5)/aspect,0,0,0, 0,1/Math.tan(0.5),0,0, 0,0,-1,-1, 0,0,-2,0];
+      setUniform('Matrix4fv', 'uProj', false, proj);
+      
+      let view = new Matrix();
+      view.rotateX(-cam.pitch).rotateY(-cam.yaw).move(-cam.x, -cam.y, -cam.z);
+      setUniform('Matrix4fv', 'uView', false, view.get());
+      
+      setUniform('1f', 'uTime', time);
+      setUniform('3fv', 'uColor', rgb);
+
+      let m = new Matrix();
+      m.move(0, -2, 0);
+      setUniform('Matrix4fv', 'uMF', false, m.get());
+      setUniform('1i', 'uMode', 2);
+      drawMesh(groundMesh);
+
+      for(let b of buildings) {
+         let dx = b.x - cam.x;
+         let dz = b.z - cam.z;
+         if (dx*dx + dz*dz > 4000) continue; 
+
+         setUniform('1i', 'uMode', 0);
+         m.push();
+         m.move(b.x, -2 + b.h/2, b.z);
+         m.scale(b.wx, b.h/2, b.wz); 
+         setUniform('Matrix4fv', 'uMF', false, m.get());
+         drawMesh(cubeMesh);
+         
+         if (b.hasHolo) {
+            setUniform('1i', 'uMode', 1);
+            m.identity().move(b.x, -2 + b.h + 1.5, b.z);
+            let holoSize = Math.max(b.wx, b.wz) * 1.5;
+            m.rotateY(time).scale(holoSize, 0.5, holoSize);
+            setUniform('Matrix4fv', 'uMF', false, m.get());
+            drawMesh(cubeMesh);
+         }
+         m.pop();
+      }
+   }
+}
+
+gl_start(document.getElementById('canvas'), new Scene());
+</script>
+</body>
+</html>

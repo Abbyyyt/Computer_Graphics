@@ -1,0 +1,131 @@
+<!--
+  HW9 Scene3: Shape-Changing Cup (形状变化的杯子)
+  演示：用负权重的 blob 来"雕刻"形状
+  
+  关键概念：
+  - 正的 blob：添加材料（加法）
+  - 负的 blob：移除材料（减法/布尔运算）
+  - 两个 blob 混合产生复杂形状
+-->
+
+<body bgcolor=black>
+<center><canvas id=canvas width=800 height=800></canvas>
+<script src=webgl.js></script>
+<script src=implicit.js></script>
+<script>
+
+function Scene(){
+
+   // ========== 第一步：定义隐式函数（两个 blob 的布尔运算） ==========
+   
+   let blobs = new Blobs();
+   
+   // Blob 1：大球体（基础形状）
+   // scale(0.7)：球的半径 0.7
+   // blur = 1（正值）：表示这是"添加"的材料
+   // 效果：一个大球，值为正
+   blobs.addBlob( blobs.SPHERE , scale(.7),  1 );
+   
+   // Blob 2：小球体（雕刻工具）
+   // 位置：在 (+0.15, +0.15, +0.15)，大小缩小到 0.5
+   // blur = -1（负值）：★★★ 关键！表示这是"移除"的材料
+   // 效果：一个小球，在大球内部挖一个洞
+   blobs.addBlob( blobs.SPHERE , mxm(move(.15,.15,.15),scale(.5)), -1 );
+   
+   /*
+    * 隐式函数的含义：
+    *   f(p) = -1 + blob1(p) + blob2(p)
+    *   
+    * 其中：
+    *   blob1(p) = 正值（0 到 1 之间）→ 添加材料
+    *   blob2(p) = 负值（-1 到 0 之间）→ 移除材料（因为 blur=-1）
+    * 
+    * 布尔运算效果：
+    *   在小球外：f(p) ≈ -1 + blob1(p) + 0
+    *             → 只受大球影响
+    *   
+    *   在两个球重叠区：f(p) ≈ -1 + blob1(p) + blob2(p)
+    *                    → blob1 > 0，blob2 < 0，互相抵消
+    *                    → 形成"打洞"效果
+    *   
+    *   结果：看起来像一个大球被挖去一块
+    */
+   
+   // 生成网格
+   let mesh = { data: implicitSurfaceTriangleMesh(blobs, 100) };
+   
+   // 预初始化骨骼矩阵（2 个 blob = 2 个矩阵）
+   let mat = [];
+   for (let n = 0 ; n < blobs.nBlobs() ; n++)
+      mat.push(identity());
+
+   // ========== 顶点着色器 ==========
+   // 与 Scene1/Scene2 完全相同
+   // 支持最多 20 个骨骼，但 Scene3 只用 2 个
+   
+   this.vertexShader=`#version 300 es
+      uniform mat4 uMF;           // 透视投影
+      uniform mat4 uMI;           // 逆矩阵（法线变换）
+      uniform mat4 uMat[20];      // 骨骼矩阵
+      
+      in  vec3 aPos;              // 顶点位置
+      in  vec3 aNor;              // 顶点法线
+      in  vec3 aWts0;             // 权重 0-2
+      in  vec3 aWts1;             // 权重 3-5
+      
+      out vec3 vPos;
+      out vec3 vNor;
+      
+      void main() {
+         vec4 p = uMF * vec4(aPos, 1.);
+         vec4 pos = vec4(0.);
+         
+         // 混合两个骨骼的变换
+         for (int i = 0 ; i < 20 ; i++) {
+            if (i == int(aWts0.x)) pos += mod(aWts0.x, 1.) * (uMat[i] * p);
+            if (i == int(aWts0.y)) pos += mod(aWts0.y, 1.) * (uMat[i] * p);
+            if (i == int(aWts0.z)) pos += mod(aWts0.z, 1.) * (uMat[i] * p);
+            if (i == int(aWts1.x)) pos += mod(aWts1.x, 1.) * (uMat[i] * p);
+            if (i == int(aWts1.y)) pos += mod(aWts1.y, 1.) * (uMat[i] * p);
+            if (i == int(aWts1.z)) pos += mod(aWts1.z, 1.) * (uMat[i] * p);
+         }
+         
+         vec4 nor = vec4(aNor, 0.) * uMI;
+         gl_Position = pos * vec4(1.,1.,-.1,1.);
+         vPos = pos.xyz;
+         vNor = nor.xyz;
+      }
+   `,
+
+   // ★★★ 不同于前两个场景！使用 shiny 着色器
+   // 这会产生更光亮、有金属光泽的效果
+   this.fragmentShader = Shader.shinyFragmentShader;
+
+   // ========== 每帧更新 ==========
+   
+   this.update = () => {
+      let time = Date.now() / 1000;
+      
+      // 计算动画参数
+      // s 在 -0.3 到 +0.3 之间振荡
+      let s = .3*Math.sin(3*time);
+      
+      // ★★★ 关键：只更新第二个骨骼的变换（小球的位置）
+      // 大球保持不动（mat[0] = identity），小球移动
+      // 这产生"杯子形状变化"的效果
+      mat[1] = move(s, s, s);
+      
+      // 传送骨骼矩阵
+      setUniform('Matrix4fv', 'uMat', false, mat.flat());
+      
+      // 设置顶点格式
+      vertexMap(['aPos',3,'aNor',3,'aWts0',3,'aWts1',3]);
+      
+      // 绘制：红色 [1,0,0]
+      drawObj(mesh, identity(), [1,0,0]);
+   }
+}
+
+gl_start(canvas, new Scene());
+</script>
+

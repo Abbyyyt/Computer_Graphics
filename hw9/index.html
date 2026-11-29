@@ -1,0 +1,128 @@
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{margin:0;overflow-x:hidden;background:#000}canvas{display:block;width:min(100vw,800px);height:auto;margin:auto}</style>
+<body bgcolor=black>
+<center><h2 style="color:#eaeaea;margin:12px 0 8px;font-family:Segoe UI,system-ui,Arial,sans-serif;font-weight:600;letter-spacing:.5px;text-shadow:0 1px 2px rgba(0,0,0,.6)">🐍 Snake 🐍</h2><canvas id=canvas width=800 height=800></canvas>
+<script src=webgl.js></script>
+<script src=implicit.js></script>
+<script>
+
+// SNAKE
+
+function Scene(){
+
+   let blobs = new Blobs();
+   
+   // from HW9 Scene1
+   for (let i = 0; i < 12; i++) {
+      let x = 0.4 - i * 0.073;
+      
+      let size = (i === 0) ? 0.08 : 0.04;
+      
+      let scale_x = (i === 0) ? size * 1.9 : size * 1.9;
+      let scale_yz = size;
+      
+      blobs.addBlob(blobs.SAUSAGE, 
+                    mxm(move(x, 0, 0), scale(scale_x, scale_yz, scale_yz)), 
+                    2.0);
+   }
+
+   let mesh = {data: implicitSurfaceTriangleMesh(blobs, 80)};
+   
+   let mat = [];
+   for (let n = 0 ; n < blobs.nBlobs() ; n++)
+      mat.push(identity());
+
+   this.vertexShader=`#version 300 es
+      uniform mat4 uMF, uMI, uMat[20];
+      in  vec3 aPos, aNor, aWts0, aWts1;
+      out vec3 vPos, vNor;
+      
+      void main() {
+         vec4 p = uMF * vec4(aPos, 1.);
+         vec4 pos = vec4(0.);
+         
+         // Skeletal skinning: blend vertex position across bone influences
+         // Weight blending technique from HW9 Scene1 vertex shader
+         for (int i = 0 ; i < 20 ; i++) {
+            if (i == int(aWts0.x)) pos += mod(aWts0.x, 1.) * (uMat[i] * p);
+            if (i == int(aWts0.y)) pos += mod(aWts0.y, 1.) * (uMat[i] * p);
+            if (i == int(aWts0.z)) pos += mod(aWts0.z, 1.) * (uMat[i] * p);
+            if (i == int(aWts1.x)) pos += mod(aWts1.x, 1.) * (uMat[i] * p);
+            if (i == int(aWts1.y)) pos += mod(aWts1.y, 1.) * (uMat[i] * p);
+            if (i == int(aWts1.z)) pos += mod(aWts1.z, 1.) * (uMat[i] * p);
+         }
+         
+         vec4 nor = vec4(aNor, 0.) * uMI;
+         gl_Position = pos * vec4(1.,1.,-.1,1.);
+         vPos = pos.xyz;
+         vNor = nor.xyz;
+      }
+   `;
+
+   this.fragmentShader=`#version 300 es
+      precision highp float;
+      in vec3 vPos, vNor;
+      out vec4 fragColor;
+      
+      void main() {
+         // Procedural texture: stripe pattern along body axis
+         // Sine-based pattern technique from HW4/HW5/HW6 procedural textures
+         float stripe = sin(vPos.x * 20.0) * 0.5 + 0.5;
+         stripe = stripe * stripe;
+         
+         // Ring pattern wrapping around body
+         float rings = sin(vPos.y * 15.0 + vPos.z * 15.0) * 0.5 + 0.5;
+         
+         float pattern = stripe * 0.8 + rings * 0.2;
+         
+         vec3 baseColor = vec3(0.05, 0.35, 0.1);
+         vec3 stripeColor = vec3(0.4, 0.8, 0.2);
+         vec3 surfaceColor = mix(baseColor, stripeColor, pattern);
+         
+         // Phong lighting
+         vec3 N = normalize(vNor);
+         vec3 L = normalize(vec3(1.0, 1.0, 1.0));
+         vec3 V = normalize(vec3(0.0, 0.0, 1.0));
+         vec3 R = reflect(-L, N);
+         
+         float diff = max(0.0, dot(N, L));
+         vec3 diffuse = surfaceColor * diff * 0.85;
+         
+         float spec = pow(max(0.0, dot(R, V)), 32.0);
+         vec3 specular = vec3(0.5, 0.6, 0.5) * spec * 0.25;
+         
+         vec3 ambient = surfaceColor * 0.25;
+         
+         vec3 finalColor = ambient + diffuse + specular;
+         fragColor = vec4(finalColor, 1.0);
+      }
+   `;
+
+   this.update = () => {
+      let time = Date.now() / 1000;
+      
+      // Bone matrix animation pattern similar to HW8 Scene6
+      for (let i = 0; i < 12; i++) {
+         let x = 0.4 - i * 0.073;
+         
+         let phase = 1.2 * time + i * 0.6;
+         
+         let z_offset = 0.35 * Math.sin(phase);
+
+         let y_offset = 0.15 * Math.sin(phase + Math.PI / 4);
+         
+         mat[i] = move(x, y_offset, z_offset);
+      }
+      
+      setUniform('Matrix4fv', 'uMat', false, mat.flat());
+      
+      vertexMap(['aPos',3,'aNor',3,'aWts0',3,'aWts1',3]);
+      
+      drawObj(mesh, identity(), [0.1, 0.5, 0.15]);
+   }
+}
+
+gl_start(canvas, new Scene());
+</script>
+
+</body>

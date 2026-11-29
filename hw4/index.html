@@ -1,0 +1,247 @@
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{margin:0;overflow-x:hidden;background:#000}canvas{display:block;width:min(100vw,800px);height:auto;margin:auto}</style>
+<body bgcolor=black>
+<center><canvas id=canvas width=800 height=800></canvas>
+<script src=webgl.js></script>
+<script>
+
+function Scene() {
+
+this.vertexShader = `\
+#version 300 es
+in  vec3 aPos;
+out vec3 vPos;
+void main() {
+   gl_Position = vec4(aPos, 1.);
+   vPos = aPos;
+}`;
+
+this.fragmentShader = `\
+#version 300 es
+precision highp float;
+uniform float uTime;
+uniform vec3 uViewPoint;
+in  vec3 vPos;
+out vec4 fragColor;
+
+float turbulence(vec3 P) {
+   float f = 0., s = 1.;
+   // Stretch sampling points to extend waves in x direction
+   P.x *= 0.3;  // Compress x-direction sampling to make waves wider
+   P.y *= 2.0;  // Stretch y-direction sampling to make waves steeper
+   
+   for (int i = 0 ; i < 8 ; i++) {
+      // Use smaller sampling frequency in x direction
+      vec3 sampleP = vec3(s * P.x * 0.5, s * P.y * 2.0, s * P.z);
+      float t = noise(sampleP);
+      f += abs(t) / s;
+      s *= 2.0;
+      // Maintain x-direction extension effect at each layer
+      P = vec3(0.866*P.x, P.y + 100.0, 0.5*P.z);
+   }
+   return f;
+}
+
+void main() {
+   float t = vPos.y + 0.33; // Move divider line to y = -0.33
+   
+   if (t > 0.0) {
+      // Base sky colors: from deep blue to light blue
+      vec3 deepSkyColor = vec3(0.3, 0.5, 0.8);    // Deep blue
+      vec3 lightSkyColor = vec3(0.4, 0.5, 0.8);  // Light blue
+      
+      // Base gradient
+      float baseGradient = pow(t, 0.4);  // Use power to make transition smoother
+      vec3 baseSkySky = mix(deepSkyColor, lightSkyColor, baseGradient);
+      
+      // Add sunset effect (use turbulence to create irregular cloud shapes)
+      vec3 sunsetPos = vec3(vPos.x * 2.0, (vPos.y + 1.0) * 3.0, uTime * 0.05);
+      float sunset = turbulence(sunsetPos+ vec3(.05*uTime,0.,.1*uTime));
+      sunset = pow(sunset * 0.5 + 0.5, 2.0);  // Adjust range and contrast
+      
+      // Sunset color: soft pink
+      vec3 sunsetColor = vec3(0.9, 0.6, 0.7);  // Pink
+      
+      // Weaken sunset effect at higher areas
+      float sunsetStrength = (1.0 - baseGradient) * 1.0;
+      sunsetStrength *= smoothstep(1.0, 0.2, t);  // Fade out at top
+      
+      // Mix base sky color and sunset
+      vec3 finalColor = mix(baseSkySky, sunsetColor, sunset * sunsetStrength);
+      
+      // Add moon (with surface texture)
+      vec2 moonCenter = vec2(0.3, 0.5);  // Moon position (upper right)
+      float moonDist = length(vPos.xy - moonCenter);
+      float moonRadius = 0.06;
+      float moonMask = 1.0 - smoothstep(moonRadius - 0.01, moonRadius + 0.01, moonDist);
+      
+      // Moon surface texture (generated inside moon)
+      vec3 moonColor = vec3(0.85, 0.84, 0.80);  // Base moon color
+      moonColor = mix(vec3(1.0), moonColor, 0.85); // Lighten grayscale
+
+      if (moonMask > 0.1) {  // Only calculate texture inside moon
+          // Calculate UV coordinates for moon surface
+          vec2 moonUV = (vPos.xy - moonCenter) / moonRadius;
+          
+          // Low-frequency noise generates large soft shadows - 4 layers stacked
+          float crater = 0.0;
+          float scale = 1.0;
+          for (int i = 0; i < 4; i++) {
+              crater += abs(noise(vec3(moonUV * 2.0 * scale, 0.0))) / scale;
+              scale *= 2.0;
+          }
+          crater = pow(crater, 0.8); // Smooth, biased toward bright areas
+          
+          // Create larger mare regions (very low frequency)
+          float mare = abs(noise(vec3(moonUV * 0.8, 0.0)));
+          mare = pow(mare, 2.0); // Make transition softer
+          mare = smoothstep(0.2, 0.8, mare); // Soft boundaries
+          
+          // Combine effects: crater provides detail, mare provides large structure
+          float surface = mix(crater, mare, 0.6); // Mare dominates
+          
+          // Soft brightness variation
+          float brightness = 0.7 + 0.3 * surface; // Smaller variation range, softer
+          
+          // Apply to color, maintain overall unity
+          moonColor *= brightness;
+      }
+      
+      // Soft glow around moon
+      float moonGlow = 1.0 - smoothstep(moonRadius * 0.8, moonRadius * 5.0, moonDist);
+      moonGlow = pow(moonGlow, 9.0);  // Increase exponent to make glow softer
+      vec3 glowColor = vec3(0.6, 0.55, 0.5) * 0.15;  // Dim the glow
+      
+      // Mix moon and glow into sky (reduce opacity)
+      float moonOpacity = moonMask * 0.8;  // Reduce moon opacity to 60%
+      finalColor = mix(finalColor, moonColor, moonOpacity);
+      finalColor += glowColor * moonGlow;
+      
+      // Add some brightness to higher areas
+      finalColor += vec3(0.1, 0.1, 0.15) * pow(t, 3.0);
+      
+      fragColor = vec4(finalColor, 1.0);
+   } else {
+      // Calculate distance factor: far (vPos.y near 0) to near (vPos.y near -0.33)
+      float distance = (-vPos.y + 0.33) / 0.33;  // 0(far) to 1(near)
+      distance = clamp(distance, 0.0, 1.0);
+      
+      // Water surface effect: elongated horizontal waves
+      vec3 P = vec3(vPos.x * 5.0 - uTime * 0.15,  // Horizontal movement, larger scale makes waves more visible
+                    vPos.y * 3.0,                  // Compress y direction more heavily
+                    uTime * 0.08);                 // Slower time variation
+                    
+      // Main waves - large scale horizontal extending waves
+      float wave = turbulence(P);
+      
+      // Add smaller directional ripples, more visible close up
+      float detailStrength = 0.2 + 0.6 * distance;  // Stronger detail closer
+      float detail = turbulence(vec3(P.x * 1.5, P.y * 2.0, P.z + 10.0)) * detailStrength;
+      
+      // Add extra detail layer for close areas
+      float microDetail = 0.0;
+      if (distance > 0.3) {
+          microDetail = turbulence(vec3(P.x * 3.0, P.y * 4.0, P.z + 20.0)) * 0.15 * (distance - 0.3);
+      }
+      
+      // Combine waves, enhance contrast
+      t = wave * 0.6 + detail * 0.3 + microDetail * 0.1;
+      float contrast = 1.2 - 0.3 * (1.0 - distance);  // Lower contrast at distance
+      t = pow(t * 0.5 + 0.5, contrast);
+      
+      // Far water colors: brighter, reflecting sky light
+      vec3 farDeepColor = vec3(0.15, 0.25, 0.4);      // Far deep water color, brighter
+      vec3 farMidColor = vec3(0.25, 0.35, 0.55);      // Far mid color, reflecting sky light
+      vec3 farShallowColor = vec3(0.35, 0.45, 0.65);  // Far shallow water color, brighter
+      
+      // Near water colors: darker, emphasizing ripples
+      vec3 nearDeepColor = vec3(0.0, 0.08, 0.2);      // Near deep water color, darker
+      vec3 nearMidColor = vec3(0.02, 0.15, 0.35);     // Near mid color
+      vec3 nearShallowColor = vec3(0.05, 0.25, 0.45); // Near shallow water color
+      
+      vec3 foamColor = vec3(1.0, 1.0, 1.0);     // White foam
+      
+      // Mix colors based on distance
+      vec3 deepColor = mix(farDeepColor, nearDeepColor, distance);
+      vec3 midColor = mix(farMidColor, nearMidColor, distance);
+      vec3 shallowColor = mix(farShallowColor, nearShallowColor, distance);
+      
+      // Three-layer gradient base water color
+      vec3 waterColor;
+      if (t < 0.4) {
+          waterColor = mix(deepColor, midColor, t * 2.5);
+      } else {
+          waterColor = mix(midColor, shallowColor, (t - 0.4) * 1.67);
+      }
+      
+      // Calculate more natural wave crest shape
+      float waveShape = smoothstep(0.3, 0.7, t);
+      waveShape = pow(waveShape, 2.0); // Make wave crests smoother
+      
+      // Multi-level foam effects
+      float mainFoam = smoothstep(0.75, 0.95, t);                    // Main foam
+      float edgeFoam = pow(smoothstep(0.6, 0.9, waveShape), 2.0);   // Edge foam
+      float detailFoam = smoothstep(0.4, 0.8, t) * 0.3;             // Detail foam
+      
+      // Combine different foam layers
+      float foam = mainFoam * 0.7 + edgeFoam * 0.2 + detailFoam * 0.1;
+      foam *= (0.8 + 0.2 * sin(vPos.x * 4.0 - uTime * 0.1));  // Add some horizontal variation
+      
+      // Softly blend foam
+      waterColor = mix(waterColor, foamColor, foam * foam);  // Use square for softer transition
+      
+      // Moon reflection effect
+      vec2 moonCenter = vec2(0.3, 0.5);  // Moon position in sky
+      vec2 reflectionCenter = vec2(moonCenter.x, -moonCenter.y - 0.66); // Water reflection position
+      
+      // Calculate distance to reflection center
+      float reflectDist = length(vPos.xy - reflectionCenter);
+      
+      // Create vertical light band effect for moon reflection
+      float reflectMask = exp(-pow((vPos.x - moonCenter.x), 2.0) * 15.0);  // Horizontal range
+      reflectMask *= exp(-pow((vPos.y - reflectionCenter.y), 2.0) * 8.0);  // Vertical range
+      
+      // Add wave distortion to reflection
+      float waveDistort = sin(vPos.x * 20.0 - uTime * 2.0) * 0.02;
+      waveDistort += sin(vPos.y * 15.0 + uTime * 1.5) * 0.01;
+      reflectMask *= (1.0 + waveDistort * 3.0);
+      
+      // Moon reflection color (slightly darker than moon in sky)
+      vec3 moonReflectColor = vec3(0.5, 0.48, 0.42) * 0.3;  // Significantly dimmed
+      
+      // Mix moon reflection into water surface
+      waterColor += moonReflectColor * reflectMask * (0.3 + 0.2 * t);  // Reduce reflection intensity
+      
+      // Sky light reflection effect: brighter at distance, reflecting sky colors
+      float skyReflection = 1.0 - distance * 0.6;  // Stronger reflection at distance
+      vec3 skyColor = vec3(0.15, 0.2, 0.35);  // Sky reflection tone
+      waterColor = mix(waterColor, waterColor + skyColor * 0.3, skyReflection);
+      
+      // More natural lighting effect
+      float lightAngle = vPos.x * 4.0 - uTime * 0.2;
+      float light = 1.0 + 0.15 * sin(lightAngle);          // Reduce lighting variation range
+      waterColor *= light;
+      
+      // Distance blur effect: smoother at distance
+      float distanceBlur = 1.0 - distance * 0.3;
+      waterColor = mix(waterColor * 0.9, waterColor, distanceBlur);
+      
+      // Apply gamma correction and output
+      fragColor = vec4(sqrt(waterColor), 1.0);
+   }
+}`;
+
+let startTime = Date.now()/1000;
+
+this.update = viewPoint => {
+   let time = Date.now()/1000 - startTime;
+   setUniform('1f', 'uTime', time);
+   setUniform('3fv', 'uViewPoint', viewPoint);
+}
+}
+
+gl_start(canvas, new Scene());
+
+</script>
+</body>
+</html>

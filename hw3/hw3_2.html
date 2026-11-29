@@ -1,0 +1,626 @@
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{margin:0;overflow-x:hidden;background:#000}canvas{display:block;width:min(100vw,800px);height:auto;margin:auto}</style>
+<body bgcolor=black>
+<center><canvas id=canvas width=800 height=800></canvas>
+<script src=webgl.js></script>
+<script>
+
+/**********************************
+
+Sphere        x*x + y*y + z*z - 1 <= 0
+
+Paraboloid X  x + y*y + z*z <= 0
+Paraboloid Y  x*x + y + z*z <= 0
+Paraboloid Z  x*x + y*y
+Slab X        x*x - 1 <= 0
+Slab Y       y*y - 1 <= 0
+Slab Z       z*z - 1 <= 0
+
+Tube X         y*y + z*z - 1 <= 0
+Tube Y         x*x + z*z - 1 <= 0
+Tube Z         x*x + y*y - 1 <= 0
+
+All space      -1 <= 0
+
+**********************************/
+
+
+function move(dx, dy, dz) {
+  return [
+    1, 0, 0, 0,
+    0, 1, 0, 0,
+    0, 0, 1, 0,
+    dx,dy,dz,1
+  ];
+}
+
+function scale(sx, sy, sz) {
+  return [
+    sx,0 ,0 ,0,
+    0 ,sy,0 ,0,
+    0 ,0 ,sz,0,
+    0 ,0 ,0 ,1
+  ];
+}
+
+function turnX(theta) {
+  let c = Math.cos(theta), s = Math.sin(theta);
+  return [
+    1,0 ,0 ,0,
+    0,c ,s ,0,
+    0,-s,c ,0,
+    0,0 ,0 ,1
+  ];
+}
+
+function turnY(theta) {
+  let c = Math.cos(theta), s = Math.sin(theta);
+  return [
+    c ,0 ,-s,0,
+    0 ,1 ,0 ,0,
+    s ,0 ,c ,0,
+    0 ,0 ,0 ,1
+  ];
+}
+
+function turnZ(theta) {
+  let c = Math.cos(theta), s = Math.sin(theta);
+  return [
+    c ,s ,0 ,0,
+    -s,c ,0 ,0,
+    0 ,0 ,1 ,0,
+    0 ,0 ,0 ,1
+  ];
+}
+
+function Scene() {
+
+this.vertexShader = `\
+#version 300 es
+in  vec3 aPos;
+out vec3 vPos;
+void main() {
+   gl_Position = vec4(aPos, 1.);
+   vPos = aPos;
+}`;
+
+this.fragmentShader = `\
+#version 300 es
+precision highp float;
+uniform float uTime;
+uniform vec3 uViewPoint;
+uniform mat4 uQ[21];
+
+in  vec3 vPos;
+out vec4 fragColor;
+
+vec3 rayEq(vec3 V, vec3 W, mat4 Q) {
+
+   float A = Q[0].x, B = Q[1].x+Q[0].y, C = Q[2].x+Q[0].z, D = Q[3].x+Q[0].w,
+                     E = Q[1].y       , F = Q[2].y+Q[1].z, G = Q[3].y+Q[1].w,
+                                        H = Q[2].z       , I = Q[3].z+Q[2].w,
+                                                           J = Q[3].w       ;
+
+   float a = A * W.x * W.x +
+             B * W.x * W.y +
+             C * W.z * W.x +
+             E * W.y * W.y +
+             F * W.y * W.z +
+             H * W.z * W.z ;
+
+   float b = 2. * A * V.x * W.x +
+                  B * (W.x * V.y + V.y * W.x) +
+                  C * (V.z * W.x + V.x * W.z) +
+                  D * W.x +
+             2. * E * V.y * W.y +
+                  F * (V.y * W.z + V.z * W.y) +
+                  G * W.y +
+             2. * H * V.z * W.z +
+                  I * W.z;
+
+   float c = A * V.x * V.x +
+             B * V.x * V.y +
+             C * V.z * V.x +
+             D * V.x       +
+             E * V.y * V.y +
+             F * V.y * V.z +
+             G * V.y       +
+             H * V.z * V.z +
+             I * V.z       +
+             J;
+
+   return vec3(a,b,c);
+}
+
+vec2 findRoots(vec3 eq) {
+   float a = eq.x, b = eq.y, c = eq.z;
+   vec2 t = vec2(-1.);
+   float discr = b * b - 4. * a * c;
+   if (discr >= 0.)
+      t = vec2(-b - sqrt(discr), -b + sqrt(discr)) / (2. * a);
+   return t;
+}
+
+vec3 normalQ(mat4 Q, vec3 P) {
+
+   float A = Q[0].x, B = Q[1].x+Q[0].y, C = Q[2].x+Q[0].z, D = Q[3].x+Q[0].w,
+                     E = Q[1].y       , F = Q[2].y+Q[1].z, G = Q[3].y+Q[1].w,
+                                        H = Q[2].z       , I = Q[3].z+Q[2].w,
+                                                           J = Q[3].w       ;
+
+   return normalize(vec3(2. * A * P.x + C * P.z + B * P.y + D,
+                         2. * E * P.y + F * P.z + B * P.x + G,
+                         2. * H * P.z + F * P.y + C * P.x + I));
+}
+
+// Phong光照模型
+vec3 phong(vec3 N, vec3 L, vec3 V, vec3 ambient, vec3 diffuse, vec3 specular, float shininess) {
+   N = normalize(N);
+   L = normalize(L);
+   V = normalize(V);
+   
+   // 环境光
+   vec3 ambientTerm = ambient;
+   
+   // 漫反射
+   float NdotL = max(0.0, dot(N, L));
+   vec3 diffuseTerm = diffuse * NdotL;
+   
+   // 镜面反射
+   vec3 R = reflect(-L, N);
+   float RdotV = max(0.0, dot(R, V));
+   vec3 specularTerm = specular * pow(RdotV, shininess);
+   
+   return ambientTerm + diffuseTerm + specularTerm;
+}
+
+void main() {
+    fragColor = vec4(0.);
+    vec3 V = uViewPoint;
+    vec3 W = normalize(vPos - V);
+
+   // 5层蛋糕渲染：4层彩虹色 + 1层白色奶油顶
+   
+   // 第1层：薄荷绿 (底层 + 小脚)
+   vec3 color1 = vec3(0.);
+   vec2 tI1 = vec2(-1.,1000.);
+   for (int i = 0 ; i < 3 ; i++) {
+      vec2 tQ = findRoots(rayEq(V, W, uQ[i]));
+      if (tQ.x > tI1.x) {
+         vec3 P = V + tQ.x * W;
+         vec3 N = normalQ(uQ[i], P);
+         
+         // 基础薄荷绿色
+         vec3 baseColor = vec3(0.7, 0.9, 0.8);
+         
+
+         
+         color1 = baseColor * (.2 + max(0., dot(N, vec3(.5))));
+	 tI1.x = tQ.x;
+      }
+      if (tQ.y < tI1.y)
+         tI1.y = tQ.y;
+   }
+
+   // 第2层：淡橙色 (嘴巴层)
+   vec3 color2 = vec3(0.);
+   vec2 tI2 = vec2(-1.,1000.);
+   for (int i = 3 ; i < 6 ; i++) {
+      vec2 tQ = findRoots(rayEq(V, W, uQ[i]));
+      if (tQ.x > tI2.x) {
+         vec3 P = V + tQ.x * W;
+         vec3 N = normalQ(uQ[i], P);
+         
+         // 基础橙色
+         vec3 baseColor = vec3(1.0, 0.8, 0.6);
+         
+         // 检查是否在嘴巴位置 (微笑弧形)
+         // 转换到蛋糕局部坐标系 (考虑旋转)
+         float angle = uTime * 0.9; // 与蛋糕旋转速度同步
+         float cosA = cos(-angle), sinA = sin(-angle); // 逆旋转
+         vec2 localXZ = vec2(cosA * P.x - sinA * P.z, sinA * P.x + cosA * P.z);
+         
+         float distanceFromCenter = length(localXZ);
+         // 检查是否在蛋糕正前方 (localXZ.y > 0 表示朝向观察者)
+         if (distanceFromCenter > 0.35 && localXZ.y > 0.3 && abs(localXZ.x) < 0.15 && P.y > -0.25 && P.y < -0.20) {
+            // 微笑弧形：y = -a*x^2 形式的向下弧
+            float smileY = -0.23 + 0.8 * localXZ.x * localXZ.x; // 抛物线形状
+            if (abs(P.y - smileY) < 0.008) {
+               baseColor = vec3(0.1, 0.1, 0.1); // 深色嘴巴
+            }
+         }
+         
+         color2 = baseColor * (.2 + max(0., dot(N, vec3(.5))));
+	 tI2.x = tQ.x;
+      }
+      if (tQ.y < tI2.y)
+         tI2.y = tQ.y;
+   }
+
+   // 第3层：粉色 (眼睛层)
+   vec3 color3 = vec3(0.);
+   vec2 tI3 = vec2(-1.,1000.);
+   for (int i = 6 ; i < 9 ; i++) {
+      vec2 tQ = findRoots(rayEq(V, W, uQ[i]));
+      if (tQ.x > tI3.x) {
+         vec3 P = V + tQ.x * W;
+         vec3 N = normalQ(uQ[i], P);
+         
+         // 基础粉色
+         vec3 baseColor = vec3(1.0, 0.7, 0.8);
+         
+         // 检查是否在眼睛位置 (两个圆点)
+         // 转换到蛋糕局部坐标系 (考虑旋转)
+         float angle = uTime * 0.9; // 与蛋糕旋转速度同步
+         float cosA = cos(-angle), sinA = sin(-angle); // 逆旋转
+         vec2 localXZ = vec2(cosA * P.x - sinA * P.z, sinA * P.x + cosA * P.z);
+         
+         float distanceFromCenter = length(localXZ);
+         // 检查是否在蛋糕正前方 (localXZ.y > 0 表示朝向观察者)
+         if (distanceFromCenter > 0.35 && localXZ.y > 0.3) {
+            // 左眼 (在蛋糕局部坐标系中)
+            vec2 leftEyePos = vec2(-0.1, -0.125);  // 相对于蛋糕中心
+            if (length(vec2(localXZ.x, P.y) - leftEyePos) < 0.025) {
+               baseColor = vec3(0.1, 0.1, 0.1); // 黑色眼睛
+            }
+            // 右眼
+            vec2 rightEyePos = vec2(0.1, -0.125);
+            if (length(vec2(localXZ.x, P.y) - rightEyePos) < 0.025) {
+               baseColor = vec3(0.1, 0.1, 0.1); // 黑色眼睛
+            }
+         }
+         
+         color3 = baseColor * (.2 + max(0., dot(N, vec3(.5))));
+	 tI3.x = tQ.x;
+      }
+      if (tQ.y < tI3.y)
+         tI3.y = tQ.y;
+   }
+
+   // 第4层：淡紫色
+   vec3 color4 = vec3(0.);
+   vec2 tI4 = vec2(-1.,1000.);
+   for (int i = 9 ; i < 12 ; i++) {
+      vec2 tQ = findRoots(rayEq(V, W, uQ[i]));
+      if (tQ.x > tI4.x) {
+         vec3 N = normalQ(uQ[i], V + tQ.x * W);
+         color4 = vec3(0.8, 0.7, 0.9) * (.2 + max(0., dot(N, vec3(.5))));
+	 tI4.x = tQ.x;
+      }
+      if (tQ.y < tI4.y)
+         tI4.y = tQ.y;
+   }
+
+   // 第5层：白色奶油顶
+   vec3 color5 = vec3(0.);
+   vec2 tI5 = vec2(-1.,1000.);
+   for (int i = 12 ; i < 15 ; i++) {
+      vec2 tQ = findRoots(rayEq(V, W, uQ[i]));
+      if (tQ.x > tI5.x) {
+         vec3 N = normalQ(uQ[i], V + tQ.x * W);
+         color5 = vec3(0.95, 0.95, 0.9) * (.2 + max(0., dot(N, vec3(.5))));
+	 tI5.x = tQ.x;
+      }
+      if (tQ.y < tI5.y)
+         tI5.y = tQ.y;
+   }
+
+   // 蜡烛 - 螺旋条纹设计
+   vec3 color6 = vec3(0.);
+   vec2 tI6 = vec2(-1.,1000.);
+   for (int i = 15 ; i < 18 ; i++) {
+      vec2 tQ = findRoots(rayEq(V, W, uQ[i]));
+      if (tQ.x > tI6.x) {
+         vec3 P = V + tQ.x * W;
+         vec3 N = normalQ(uQ[i], P);
+         
+         // 计算螺旋条纹图案 - 调整为大约45度斜角
+         float angle = atan(P.z, P.x); // 围绕Y轴的角度
+         float spiralPattern = sin(angle * 5.0 + P.y * 60.0); // 减少Y方向的倍数，让条纹更水平
+         
+         // 根据螺旋图案选择颜色：薄荷绿 vs 白色
+         vec3 mintGreen = vec3(0.7, 0.9, 0.8);  // 薄荷绿
+         vec3 candleWhite = vec3(0.95, 0.95, 0.9); // 白色
+         vec3 baseColor = mix(mintGreen, candleWhite, step(0.0, spiralPattern));
+         
+         // 应用光照
+         float lighting = 0.3 + 0.7 * max(0., dot(N, vec3(.5)));
+         color6 = baseColor * lighting;
+	 tI6.x = tQ.x;
+      }
+      if (tQ.y < tI6.y)
+         tI6.y = tQ.y;
+   }
+
+   // 火焰
+   vec3 color7 = vec3(0.);
+   vec2 tI7 = vec2(-1.,1000.);
+   for (int i = 18 ; i < 21 ; i++) {
+      vec2 tQ = findRoots(rayEq(V, W, uQ[i]));
+      if (tQ.x > tI7.x) {
+         vec3 P = V + tQ.x * W;
+         vec3 N = normalQ(uQ[i], P);
+         float flicker = 0.8 + 0.2 * sin(uTime * 10.0);
+         // 火焰中心在y=0.75，半径约0.06，所以火焰范围大约是0.69到0.81
+         // 调整heightFactor让底部(0.69)=0，顶部(0.81)=1
+         float heightFactor = clamp((P.y - 0.69) / 0.12, 0.0, 1.0);
+         // 底部橙色到顶部红色的渐变
+         vec3 hotColor = mix(vec3(1.0, 0.6, 0.1), vec3(1.0, 0.2, 0.0), heightFactor);
+         color7 = hotColor * flicker * (0.4 + 0.6 * max(0., dot(N, vec3(0.5))));
+	 tI7.x = tQ.x;
+      }
+      if (tQ.y < tI7.y)
+         tI7.y = tQ.y;
+   }
+
+   // 独立渲染小脚 - 简化为球体测试
+   vec3 footColor = vec3(0.);
+   float footT = 1000.;
+   
+   // 转换到蛋糕局部坐标系 (与蛋糕旋转完全同步)
+   float angle = -uTime * 0.9; // 负号表示逆旋转变换
+   float cosA = cos(angle), sinA = sin(angle);
+   
+   // 沿射线检查小脚
+   for(float t = 0.1; t < 8.0; t += 0.01) {
+      vec3 testP = V + t * W;
+      vec3 localP = vec3(cosA * testP.x - sinA * testP.z, testP.y, sinA * testP.x + cosA * testP.z);
+      
+      // 左脚 - 小巧的黑色脚丫
+      vec3 leftFootCenter = vec3(-0.12, -0.38, 0.45); // 调整到合适位置
+      float leftDist = length(localP - leftFootCenter) - 0.06; // 小半径
+      
+      // 右脚 - 小巧的黑色脚丫  
+      vec3 rightFootCenter = vec3(0.12, -0.38, 0.45); // 调整到合适位置
+      float rightDist = length(localP - rightFootCenter) - 0.06; // 小半径
+      
+      // 如果击中任一脚
+      if (leftDist < 0.008 || rightDist < 0.008) {
+         footT = t;
+         vec3 N = normalize(localP - ((leftDist < rightDist) ? leftFootCenter : rightFootCenter));
+         float lighting = 0.3 + 0.7 * max(0., dot(N, normalize(vec3(0.5, 0.8, 0.3))));
+         footColor = vec3(0.1, 0.1, 0.1) * lighting; // 黑色小脚丫
+         break;
+      }
+   }
+
+   // 可见性判断 - 找到最近的表面
+   float nearestT = 1000.;
+   vec3 finalColor = vec3(0.);
+   
+   // 首先检查小脚
+   if (footT < nearestT) {
+      nearestT = footT;
+      finalColor = footColor;
+   }
+   
+   if (tI1.x > 0. && tI1.x < tI1.y && tI1.x < nearestT) {
+      nearestT = tI1.x;
+      finalColor = color1;
+   }
+   
+   if (tI2.x > 0. && tI2.x < tI2.y && tI2.x < nearestT) {
+      nearestT = tI2.x;
+      finalColor = color2;
+   }
+   
+   if (tI3.x > 0. && tI3.x < tI3.y && tI3.x < nearestT) {
+      nearestT = tI3.x;
+      finalColor = color3;
+   }
+
+   if (tI4.x > 0. && tI4.x < tI4.y && tI4.x < nearestT) {
+      nearestT = tI4.x;
+      finalColor = color4;
+   }
+
+   if (tI5.x > 0. && tI5.x < tI5.y && tI5.x < nearestT) {
+      nearestT = tI5.x;
+      finalColor = color5;
+   }
+
+   if (tI6.x > 0. && tI6.x < tI6.y && tI6.x < nearestT) {
+      nearestT = tI6.x;
+      finalColor = color6;
+   }
+   
+   if (tI7.x > 0. && tI7.x < tI7.y && tI7.x < nearestT) {
+      nearestT = tI7.x;
+      finalColor = color7;
+   }
+   
+   if (nearestT < 1000.)
+      fragColor = vec4(sqrt(finalColor), 1.);
+}`;
+
+
+let sphere = [
+  1,0,0,0,
+  0,1,0,0,
+  0,0,1,0,
+  0,0,0,-1
+];
+
+//抛物面 paraboloid
+let parabX = [
+  0,0,0,0.5,
+  0,1,0,0,
+  0,0,1,0,
+  0.5,0,0,0
+];
+
+let parabY = [
+  1,0,0,0,
+  0,0,0,0.5,
+  0,0,1,0,
+  0,0.5,0,0
+];
+
+let parabZ = [
+  1,0,0,0,
+  0,1,0,0,
+  0,0,0,0.5,
+  0,0,0.5,0
+];
+
+//平板 slab
+let slabX = [
+  1,0,0,0,
+  0,0,0,0,
+  0,0,0,0,
+  0,0,0,-1
+];
+
+let slabY = [
+  0,0,0,0,
+  0,1,0,0,
+  0,0,0,0,
+  0,0,0,-1
+];
+
+let slabZ = [
+  0,0,0,0,
+  0,0,0,0,
+  0,0,1,0,
+  0,0,0,-1
+];
+
+//管 tube
+
+let tubeX = [
+  0,0,0,0,
+  0,1,0,0,
+  0,0,1,0,
+  0,0,0,-1
+];
+
+let tubeY = [
+  1,0,0,0,
+  0,0,0,0,
+  0,0,1,0,
+  0,0,0,-1
+];
+
+let tubeZ = [
+  1,0,0,0,
+  0,1,0,0,
+  0,0,0,0,
+  0,0,0,-1
+];
+
+//全空间 all space
+let space = [
+  0,0,0,0,
+  0,0,0,0,
+  0,0,0,0,
+  0,0,0,-1
+];
+
+let mxm = (a,b) => {
+   let m = [];
+   for (let c = 0 ; c < 16 ; c += 4)
+   for (let r = 0 ; r < 4 ; r++)
+      m.push( a[r]*b[c] + a[r+4]*b[c+1] + a[r+8]*b[c+2] + a[r+12]*b[c+3] );
+   return m;
+}
+
+let transpose = m => [ m[0],m[4],m[ 8],m[12],
+                       m[1],m[5],m[ 9],m[13],
+                       m[2],m[6],m[10],m[14],
+                       m[3],m[7],m[11],m[15] ];
+
+let inverse = src => {
+   let dst = [], det = 0, cofactor = (c, r) => {
+      let s = (i, j) => src[c+i & 3 | (r+j & 3) << 2];
+      return (c+r & 1 ? -1 : 1) * ( (s(1,1)*(s(2,2)*s(3,3)-s(3,2)*s(2,3)))
+                                  - (s(2,1)*(s(1,2)*s(3,3)-s(3,2)*s(1,3)))
+                                  + (s(3,1)*(s(1,2)*s(2,3)-s(2,2)*s(1,3))) );
+   }
+   for (let n = 0 ; n < 16 ; n++) dst.push(cofactor(n >> 2, n & 3));
+   for (let n = 0 ; n <  4 ; n++) det += src[n] * dst[n << 2];
+   for (let n = 0 ; n < 16 ; n++) dst[n] /= det;
+   return dst;
+}
+
+let qxm = (Q,M) => {
+   let MI = inverse(M);
+   return mxm(transpose(MI), mxm(Q, MI));
+}
+
+let startTime = Date.now()/1000;
+
+let normalize = v => {
+   let s = Math.sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]);
+   return [ v[0]/s, v[1]/s, v[2]/s ];
+}
+
+this.update = viewPoint => {
+   let time = Date.now()/1000 - startTime;
+   setUniform('1f', 'uTime', time);
+   setUniform('3fv', 'uViewPoint', viewPoint);
+
+   // 基础变换参数 - 创建合适大小的蛋糕形状
+   let cakeRadius = 0.4;  // 减小蛋糕半径
+   let layerHeight = 0.05; // 减小每层的高度
+   let baseTransform = mxm(move(0, -0.3, 0), mxm(turnY(time * 0.3), scale(1, 1, 1)));
+   
+   // 5层蛋糕：4层彩虹 + 1层白色奶油顶
+   // 第1层：薄荷绿 (底层)
+   let m1_pos = move(0, 0, 0);
+   let m1_scale = scale(cakeRadius, layerHeight, cakeRadius);
+   let m1 = mxm(baseTransform, mxm(m1_pos, m1_scale));
+   
+   // 第2层：淡橙色
+   let m2_pos = move(0, layerHeight * 2, 0);
+   let m2_scale = scale(cakeRadius, layerHeight, cakeRadius);
+   let m2 = mxm(baseTransform, mxm(m2_pos, m2_scale));
+
+   // 第3层：粉色
+   let m3_pos = move(0, layerHeight * 4, 0);
+   let m3_scale = scale(cakeRadius, layerHeight, cakeRadius);
+   let m3 = mxm(baseTransform, mxm(m3_pos, m3_scale));
+
+   // 第4层：淡紫色
+   let m4_pos = move(0, layerHeight * 6, 0);
+   let m4_scale = scale(cakeRadius, layerHeight, cakeRadius);
+   let m4 = mxm(baseTransform, mxm(m4_pos, m4_scale));
+   
+   // 第5层：白色奶油顶
+   let m5_pos = move(0, layerHeight * 8, 0);
+   let m5_scale = scale(cakeRadius, layerHeight, cakeRadius);
+   let m5 = mxm(baseTransform, mxm(m5_pos, m5_scale));
+   
+   // 蜡烛：在奶油顶上
+   let candle_pos = move(0, layerHeight * 10 + 0.1, 0);
+   let candle_scale = scale(0.03, 0.15, 0.03);
+   let candle = mxm(baseTransform, mxm(candle_pos, candle_scale));
+   
+   // 火焰：在蜡烛顶部
+   let flame_pos = move(0, layerHeight * 10 + 0.25, 0);
+   let flame_scale = scale(0.04, 0.06, 0.04);
+   let flame = mxm(baseTransform, mxm(flame_pos, flame_scale));
+
+   setUniform('Matrix4fv', 'uQ', false,
+      [ // 第1层 (薄荷绿)
+        qxm(slabY,m1), qxm(tubeY,m1), qxm(space,m1),
+        // 第2层 (淡橙色)
+        qxm(slabY,m2), qxm(tubeY,m2), qxm(space,m2),
+        // 第3层 (粉色)
+        qxm(slabY,m3), qxm(tubeY,m3), qxm(space,m3),
+        // 第4层 (淡紫色)
+        qxm(slabY,m4), qxm(tubeY,m4), qxm(space,m4),
+        // 第5层 (白色奶油顶)
+        qxm(slabY,m5), qxm(tubeY,m5), qxm(space,m5),
+        // 蜡烛
+        qxm(slabY,candle), qxm(tubeY,candle), qxm(space,candle),
+        // 火焰
+        qxm(sphere,flame), qxm(sphere,flame), qxm(space,flame)
+      ].flat());
+}
+
+}
+
+gl_start(canvas, new Scene());
+</script>
+
+

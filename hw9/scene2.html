@@ -1,0 +1,160 @@
+<!--
+  HW9 Scene2: Four Wiggly Things
+  演示：4×4 网格排列的"摇晃物体"，每个物体独立旋转动画
+  
+  关键概念：
+  - 16 个 blob（8 个球体 + 8 个香肠形）混合为一个隐式曲面
+  - 16 个独立的骨骼矩阵，每个骨骼控制对应位置的物体
+  - 每个物体的骨骼独立旋转，产生"摇晃"效果
+-->
+
+<body bgcolor=black>
+<center><canvas id=canvas width=800 height=800></canvas>
+<script src=webgl.js></script>
+<script src=implicit.js></script>
+<script>
+
+function Scene(){
+
+   // ========== 工具函数：网格位置 ==========
+   // 根据列(col)和行(row)生成位置
+   // col: 0-3, row: 0-3 → 4×4 网格
+   // 位置范围：X ∈ [-0.45, 0.45]，Y ∈ [-0.2, 0.8]，Z = 0
+   let P = (col,row) => [-.45+.3*col,-.2+.3*row,0];
+
+   // ========== 第一步：定义隐式函数（4×4 网格） ==========
+   
+   let blobs = new Blobs();
+   
+   // 添加 16 个 blob，排成 4×4 网格
+   for (let row = 0 ; row < 4 ; row++)
+   for (let col = 0 ; col < 4 ; col++) {
+      // 形状选择：奇数列用香肠形，偶数列用球体
+      // col&1 = 1 → SAUSAGE（香肠形）
+      // col&1 = 0 → SPHERE（球体）
+      // 这样产生棋盘式的形状变化
+      
+      blobs.addBlob(
+         col&1 ? blobs.SAUSAGE : blobs.SPHERE,
+         
+         // 变换矩阵：
+         // 1. 平移到 (col,row) 位置
+         // 2. 旋转 90°（绕 X 轴）→ 如果是香肠形，会竖直排列
+         // 3. 缩放 0.05 × 0.05 × 0.178（细长形状）
+         mxm(move(P(col,row)),
+             mxm(turnX(Math.PI/2), scale(.05,.05,.178))), 
+         1  // blur = 1（融合程度）
+      );
+   }
+   
+   // 生成网格
+   let mesh = { data: implicitSurfaceTriangleMesh(blobs, 150) };
+
+   // 预初始化：为每个 blob 分配一个身份矩阵
+   // （虽然每帧会重新计算，但这里是初始化）
+   let mat = [];
+   for (let n = 0 ; n < blobs.nBlobs() ; n++)
+      mat.push(identity());
+
+   // ========== 顶点着色器 ==========
+   // 与 Scene1 完全相同：
+   // - 输入：位置、法线、16个 blob 的骨骼权重
+   // - 输出：根据权重混合这 16 个骨骼的变换后的位置
+   
+   this.vertexShader=`#version 300 es
+      uniform mat4 uMF;           // 透视投影矩阵
+      uniform mat4 uMI;           // 逆矩阵（用于法线）
+      uniform mat4 uMat[20];      // 20 个骨骼变换矩阵（Scene2 用前 16 个）
+      
+      in  vec3 aPos;              // 顶点位置
+      in  vec3 aNor;              // 顶点法线
+      in  vec3 aWts0;             // 权重 0-2（编码：bone_id.weight）
+      in  vec3 aWts1;             // 权重 3-5（编码：bone_id.weight）
+      
+      out vec3 vPos;              // 传给片段着色器的位置
+      out vec3 vNor;              // 传给片段着色器的法线
+      
+      void main() {
+         // 应用透视投影
+         vec4 p = uMF * vec4(aPos, 1.);
+         
+         // 混合 16 个骨骼的变换
+         vec4 pos = vec4(0.);
+         for (int i = 0 ; i < 20 ; i++) {
+            if (i == int(aWts0.x)) pos += mod(aWts0.x, 1.) * (uMat[i] * p);
+            if (i == int(aWts0.y)) pos += mod(aWts0.y, 1.) * (uMat[i] * p);
+            if (i == int(aWts0.z)) pos += mod(aWts0.z, 1.) * (uMat[i] * p);
+            if (i == int(aWts1.x)) pos += mod(aWts1.x, 1.) * (uMat[i] * p);
+            if (i == int(aWts1.y)) pos += mod(aWts1.y, 1.) * (uMat[i] * p);
+            if (i == int(aWts1.z)) pos += mod(aWts1.z, 1.) * (uMat[i] * p);
+         }
+         
+         // 变换法线
+         vec4 nor = vec4(aNor, 0.) * uMI;
+         
+         // 输出
+         gl_Position = pos * vec4(1.,1.,-.1,1.);
+         vPos = pos.xyz;
+         vNor = nor.xyz;
+      }
+   `,
+
+   this.fragmentShader = Shader.defaultFragmentShader;
+
+   // ========== 每帧更新 ==========
+   
+   this.update = () => {
+      let time = Date.now() / 1000;  // 当前时间（秒）
+
+      // 构建 16 个骨骼的变换矩阵
+      let mat = [];
+      for (let row = 0 ; row < 4 ; row++)
+      for (let col = 0 ; col < 4 ; col++) {
+         
+         // 获取这个 blob 的基础位置
+         let p = P(col,row);
+         
+         // resize(p, -1) 的意思是：缩放 p 到单位长度，然后反向
+         // 例如 [0.3, 0.3, 0] 的长度 ≈ 0.42 → resize 后 ≈ [-0.71, -0.71, 0]
+         // 用途：恢复到原点（move(p) 再 move(-p normalized)）
+         let np = resize(p,-1);
+         
+         // ========== 关键：旋转角度的计算 ==========
+         // theta = 0.25 * sin(π*(row&1) + col + 3*time)
+         // 
+         // 拆解：
+         // - (row&1)：如果 row 是奇数则为 1，偶数则为 0
+         //   作用：奇数行和偶数行的摇晃相位相反（形成波浪）
+         // - col：列索引 0-3
+         //   作用：不同列摇晃相位不同（形成空间波浪）
+         // - 3*time：时间项，控制摇晃速度
+         // - 0.25：振幅限制（最多旋转 ±0.25 弧度 ≈ ±14°）
+         let theta = .25 * Math.sin(Math.PI*(row&1) + col + 3 * time);
+         
+         // ========== 构建变换矩阵 ==========
+         // 步骤：
+         // 1. move(p)：移到该 blob 的原始位置
+         // 2. turnZ(theta)：绕 Z 轴旋转（摇晃效果）
+         // 3. move(np)：回到原点（相对坐标变换）
+         // 
+         // 组合公式：T = move(p) * rotate(theta) * move(-p)
+         // 几何意义：绕点 p 旋转 theta 角度
+         mat.push(mxm(move(p), mxm(turnZ(theta), move(np))));
+      }
+      
+      // ========== 传送数据给着色器 ==========
+      
+      // 把 16 个骨骼矩阵传给顶点着色器
+      setUniform('Matrix4fv', 'uMat', false, mat.flat());
+      
+      // 设置顶点数据格式
+      vertexMap(['aPos',3,'aNor',3,'aWts0',3,'aWts1',3]);
+      
+      // 绘制网格
+      drawObj(mesh, identity());
+   }
+}
+
+gl_start(canvas, new Scene());
+</script>
+
